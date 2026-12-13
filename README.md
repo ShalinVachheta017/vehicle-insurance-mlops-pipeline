@@ -16,7 +16,7 @@ only the first 28 out of 100, they reach about 75% of the interested customers.*
 
 **Tools:** Python, scikit-learn, FastAPI, MongoDB, Docker, GitHub Actions, AWS (S3, ECR, EC2).
 
-[![Short video: the project in 30 seconds](docs/video/overview-30s.gif)](https://cdn.jsdelivr.net/gh/ShalinVachheta017/vehicle-insurance-mlops-pipeline@55aa20d6378561b41d7ab1ce450e3504171d6748/docs/video/overview-30s.mp4)
+[![Short video: the project in 30 seconds](docs/video/overview-30s.gif)](https://cdn.jsdelivr.net/gh/ShalinVachheta017/vehicle-insurance-mlops-pipeline@e06277b16d5df4ce203ae561c3cbd09b2e389ac6/docs/video/overview-30s.mp4)
 
 *The project in 30 seconds. **Click the video to watch it with sound.** A [2 minute video](#2-minute-video) is at the end.*
 
@@ -187,7 +187,7 @@ Then open `http://localhost:5000` in your browser. For the database and AWS, see
 
 *Click the video to watch it with sound.*
 
-[![Video: the full project in 2 minutes](docs/video/technical-2min.gif)](https://cdn.jsdelivr.net/gh/ShalinVachheta017/vehicle-insurance-mlops-pipeline@55aa20d6378561b41d7ab1ce450e3504171d6748/docs/video/technical-2min.mp4)
+[![Video: the full project in 2 minutes](docs/video/technical-2min.gif)](https://cdn.jsdelivr.net/gh/ShalinVachheta017/vehicle-insurance-mlops-pipeline@e06277b16d5df4ce203ae561c3cbd09b2e389ac6/docs/video/technical-2min.mp4)
 
 ## License
 
