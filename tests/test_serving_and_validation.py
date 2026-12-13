@@ -1,4 +1,3 @@
-import os
 import unittest
 from unittest.mock import patch
 
@@ -19,13 +18,22 @@ class ServingTest(unittest.TestCase):
 
     def test_form_is_encoded_in_saved_model_column_order(self):
         with patch.object(service, "predict", return_value=[1]) as predict, \
-                patch.object(service, "predict_proba", return_value=[0.42]):
+                patch.object(service, "predict_proba", return_value=[0.42]), \
+                patch.object(service, "model_version", return_value="v1"):
             response = self.client.post("/", data=FORM)
         self.assertEqual(response.status_code, 200)
         self.assertIn("Response-Yes (probability of interest 42%)", response.text)
         sent = predict.call_args.args[0]
         self.assertEqual(list(sent.columns), FEATURES)
         self.assertEqual(sent.iloc[0][["Gender", "Vehicle_Damage_Yes", "Vehicle_Age_lt_1_Year"]].tolist(), [1, 1, 0])
+
+    def test_web_app_and_training_encode_a_row_the_same_way(self):
+        rows = pd.read_csv("notebook/data.csv", nrows=20)
+        for _, row in rows.iterrows():
+            record = service.DataForm(**row[list(FORM)].to_dict())
+            served = encode_features(pd.DataFrame([record.model_dump()]))
+            trained = encode_features(row.to_frame().T)
+            self.assertEqual(served.astype(float).values.tolist(), trained.astype(float).values.tolist())
 
     def test_new_model_ignores_unused_columns(self):
         rows = encode_features(pd.read_csv("notebook/data.csv", nrows=5))
@@ -41,15 +49,21 @@ class ServingTest(unittest.TestCase):
             with self.subTest(bad):
                 self.assertEqual(self.client.post("/", data={**FORM, **bad}).status_code, 422)
 
-    def test_training_is_off_without_token_and_checks_it(self):
-        with patch.object(service.subprocess, "run") as run:
-            with patch.dict(os.environ, {"TRAIN_TOKEN": ""}):
-                self.assertEqual(self.client.post("/train").status_code, 404)
-            with patch.dict(os.environ, {"TRAIN_TOKEN": "secret"}):
-                self.assertEqual(self.client.post("/train", headers={"X-Train-Token": "no"}).status_code, 401)
-                run.assert_not_called()
-                self.assertEqual(self.client.post("/train", headers={"X-Train-Token": "secret"}).status_code, 200)
-        run.assert_called_once()
+    def test_json_api(self):
+        with patch.object(service, "predict", return_value=[0]), \
+                patch.object(service, "predict_proba", return_value=[0.1]), \
+                patch.object(service, "model_version", return_value="v1"):
+            body = self.client.post("/predict", json=FORM).json()
+            self.assertEqual(body["interested"], False)
+            self.assertEqual((body["probability"], body["model_version"]), (0.1, "v1"))
+            self.assertEqual(self.client.post("/predict", json={**FORM, "Age": 3}).status_code, 422)
+
+    def test_ready_fails_when_model_cannot_load(self):
+        with patch.object(service, "model_version", side_effect=RuntimeError("no model")):
+            self.assertEqual(self.client.get("/ready").status_code, 503)
+
+    def test_training_is_not_exposed_by_the_web_app(self):
+        self.assertIn(self.client.post("/train").status_code, (404, 405))
 
 
 class ValidationTest(unittest.TestCase):

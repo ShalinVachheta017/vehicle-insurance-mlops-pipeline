@@ -1,20 +1,19 @@
-ipykernel
-pandas
-numpy
-matplotlib
-plotly
-seaborn
+# Runtime dependencies, pinned so a rebuild gives the same image.
+numpy==2.2.6
+pandas==2.3.3
 scikit-learn==1.7.2
-pymongo
-dill
-certifi
-PyYAML
-boto3
-mypy-boto3-s3
-botocore
-fastapi
-python-multipart
-uvicorn
-jinja2
-python-dotenv
+dill==0.4.1
+PyYAML==6.0.4
+python-dotenv==1.2.4
+pymongo==4.18.3
+certifi==2026.11.20
+boto3==1.44.23
+botocore==1.44.23
+mypy-boto3-s3==1.44.14
+fastapi==0.162.5
+starlette==1.7.0
+pydantic==2.14.4
+python-multipart==0.0.32
+uvicorn==0.54.0
+jinja2==3.1.6
 # -e .

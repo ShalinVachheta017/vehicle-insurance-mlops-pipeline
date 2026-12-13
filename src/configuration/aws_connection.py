@@ -1,5 +1,4 @@
 import boto3
-import os
 from src.constants import (
     AWS_ACCESS_KEY_ID,
     AWS_SECRET_ACCESS_KEY,
