@@ -20,7 +20,7 @@ Predicted and observed rates differ by less than 0.01 in every tenth of customer
 |---|---|---|
 | 10% | 33% | 3.25 |
 | 20% | 58% | 2.91 |
-| 28% | 76% | 2.70 |
+| 28% | 75% | 2.70 |
 | 40% | 93% | 2.32 |
 
 ![Call budget](figures/call_budget.png)
