@@ -20,7 +20,12 @@ only the first 28 out of 100, they reach about 75% of the interested customers.*
 
 ## Results
 
-I tested the model on 95,278 customers. It never saw them during training.
+I split the 381,109 customers into two groups:
+
+- **285,831 customers (75%)** to train the model
+- **95,278 customers (25%)** to test it. The model never saw them during training.
+
+All results below come from the test group.
 
 | What I measured | Result | What it means |
 |---|---|---|
