@@ -6,9 +6,6 @@
 [![Docker](https://img.shields.io/badge/Docker-tested%20in%20CI-blue.svg)](Dockerfile)
 [![AWS](https://img.shields.io/badge/AWS-S3%20%7C%20ECR%20%7C%20EC2-orange.svg)](#running-on-aws)
 
-**Shalin Vachheta** · ML / MLOps engineer · Siegen, Germany · available from January 2027  
-[LinkedIn](https://www.linkedin.com/in/shalin-vachheta/) · [Portfolio](https://shalinvachheta017.github.io/ShalinV_Portfolio/) ([Deutsch](https://shalinvachheta017.github.io/ShalinV_Portfolio/de/))
-
 An insurance company has 381,000 health insurance customers. It wants to sell them car
 insurance too. But only 12 out of 100 are interested.
 
@@ -184,11 +181,6 @@ Then open `http://localhost:5000` in your browser. For the database and AWS, see
 ## 2 minute video
 
 [![Video: the full project in 2 minutes](docs/video/technical-2min.gif)](docs/video/technical-2min.mp4)
-
-## Contact
-
-**Shalin Vachheta**, ML / MLOps engineer, Siegen, Germany. Available from January 2027.
-[LinkedIn](https://www.linkedin.com/in/shalin-vachheta/) · [Portfolio](https://shalinvachheta017.github.io/ShalinV_Portfolio/) ([Deutsch](https://shalinvachheta017.github.io/ShalinV_Portfolio/de/))
 
 ## License
 
