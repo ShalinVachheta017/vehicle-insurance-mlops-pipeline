@@ -53,6 +53,11 @@ class Proj1Estimator:
             raise MyException(e, sys)
 
 
+    def predict_proba(self, dataframe: DataFrame):
+        if self.loaded_model is None:
+            self.loaded_model = self.load_model()
+        return self.loaded_model.predict_proba(dataframe)
+
     def predict(self,dataframe:DataFrame):
         """
         :param dataframe:

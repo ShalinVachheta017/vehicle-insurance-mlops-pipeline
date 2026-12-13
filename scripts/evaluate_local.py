@@ -4,7 +4,6 @@ import sys
 from pathlib import Path
 
 import pandas as pd
-from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
@@ -17,7 +16,7 @@ from sklearn.metrics import (
 )
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import MinMaxScaler, StandardScaler
+from sklearn.preprocessing import StandardScaler
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
@@ -26,21 +25,7 @@ if str(ROOT_DIR) not in sys.path:
 from src.components.model_trainer import build_model
 from src.constants import RANDOM_STATE, TARGET_COLUMN
 from src.entity.config_entity import ModelTrainerConfig
-
-
-def prepare_features(dataframe: pd.DataFrame) -> pd.DataFrame:
-    features = dataframe.drop(
-        columns=[TARGET_COLUMN, "id", "_id"], errors="ignore"
-    ).copy()
-    if "Gender" in features.columns:
-        features["Gender"] = features["Gender"].map({"Female": 0, "Male": 1}).astype(int)
-    features = pd.get_dummies(features, drop_first=True)
-    return features.rename(
-        columns={
-            "Vehicle_Age_< 1 Year": "Vehicle_Age_lt_1_Year",
-            "Vehicle_Age_> 2 Years": "Vehicle_Age_gt_2_Years",
-        }
-    )
+from src.features import build_preprocessor, encode_features
 
 
 def top_share(y_true, scores, share=0.10):
@@ -61,18 +46,9 @@ def evaluate(data_path: Path) -> None:
         stratify=dataframe[TARGET_COLUMN],
     )
 
-    x_train = prepare_features(x_train_df)
-    x_test = prepare_features(x_test_df).reindex(columns=x_train.columns, fill_value=0)
-
-    preprocessor = ColumnTransformer(
-        transformers=[
-            ("StandardScaler", StandardScaler(), ["Age", "Vintage"]),
-            ("MinMaxScaler", MinMaxScaler(), ["Annual_Premium"]),
-        ],
-        remainder="passthrough",
-    )
-    x_train = preprocessor.fit_transform(x_train)
-    x_test = preprocessor.transform(x_test)
+    preprocessor = build_preprocessor()
+    x_train = preprocessor.fit_transform(encode_features(x_train_df))
+    x_test = preprocessor.transform(encode_features(x_test_df))
 
     model = build_model().fit(x_train, y_train)
     baseline = make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000)).fit(x_train, y_train)

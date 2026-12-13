@@ -14,6 +14,9 @@ from src.entity.config_entity import ModelEvaluationConfig
 from src.entity.s3_estimator import Proj1Estimator
 
 LABELS = [1] * 100 + [0] * 100
+RECORD = {"Gender": "Male", "Age": 40, "Driving_License": 1, "Region_Code": 28, "Previously_Insured": 0,
+          "Annual_Premium": 30000, "Policy_Sales_Channel": 26, "Vintage": 100,
+          "Vehicle_Age": "1-2 Year", "Vehicle_Damage": "Yes"}
 
 
 def model_finding(positives):
@@ -25,7 +28,7 @@ class PromotionTest(unittest.TestCase):
     def evaluate(self, new, incumbent):
         with tempfile.TemporaryDirectory() as tmp:
             test_csv = Path(tmp) / "test.csv"
-            pd.DataFrame({"Gender": ["Male"] * 200, "Response": LABELS}).to_csv(test_csv, index=False)
+            pd.DataFrame([RECORD] * 200).assign(Response=LABELS).to_csv(test_csv, index=False)
             evaluation = ModelEvaluation(
                 ModelEvaluationConfig(),
                 SimpleNamespace(test_file_path=test_csv),
