@@ -5,8 +5,9 @@ import sys
 from typing import Tuple
 
 import numpy as np
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.metrics import f1_score, precision_score, recall_score
+from sklearn.model_selection import TunedThresholdClassifierCV
 
 from src.exception import MyException
 from src.logger import logging
@@ -14,6 +15,20 @@ from src.utils.main_utils import load_numpy_array_data, load_object, save_object
 from src.entity.config_entity import ModelTrainerConfig
 from src.entity.artifact_entity import DataTransformationArtifact, ModelTrainerArtifact, ClassificationMetricArtifact
 from src.entity.estimator import MyModel
+from src.constants import MODEL_TRAINER_PARAMS, RANDOM_STATE
+
+
+def build_model() -> TunedThresholdClassifierCV:
+    """
+    Gradient boosting whose decision threshold is chosen for F1 by cross-validation
+    on the training rows. Only 12% respond, so the default 0.5 would answer "No"
+    for almost everyone.
+    """
+    return TunedThresholdClassifierCV(
+        HistGradientBoostingClassifier(random_state=RANDOM_STATE, **MODEL_TRAINER_PARAMS),
+        scoring="f1",
+        cv=5,
+    )
 
 class ModelTrainer:
     def __init__(self, data_transformation_artifact: DataTransformationArtifact,
@@ -28,36 +43,27 @@ class ModelTrainer:
     def get_model_object_and_report(self, train: np.array, test: np.array) -> Tuple[object, object]:
         """
         Method Name :   get_model_object_and_report
-        Description :   This function trains a RandomForestClassifier with specified parameters
+        Description :   This function trains the model returned by build_model
         
         Output      :   Returns metric artifact object and trained model object
         On Failure  :   Write an exception log and then raise an exception
         """
         try:
-            logging.info("Training RandomForestClassifier with specified parameters")
+            logging.info("Training gradient boosting with a tuned decision threshold")
 
             # Splitting the train and test data into features and target variables
             x_train, y_train, x_test, y_test = train[:, :-1], train[:, -1], test[:, :-1], test[:, -1]
             logging.info("train-test split done.")
 
-            # Initialize RandomForestClassifier with specified parameters
-            model = RandomForestClassifier(
-                n_estimators = self.model_trainer_config._n_estimators,
-                min_samples_split = self.model_trainer_config._min_samples_split,
-                min_samples_leaf = self.model_trainer_config._min_samples_leaf,
-                max_depth = self.model_trainer_config._max_depth,
-                criterion = self.model_trainer_config._criterion,
-                random_state = self.model_trainer_config._random_state
-            )
+            model = build_model()
 
             # Fit the model
             logging.info("Model training going on...")
             model.fit(x_train, y_train)
-            logging.info("Model training done.")
+            logging.info(f"Model training done. Decision threshold: {model.best_threshold_:.3f}")
 
             # Predictions and evaluation metrics
             y_pred = model.predict(x_test)
-            accuracy = accuracy_score(y_test, y_pred)
             f1 = f1_score(y_test, y_pred)
             precision = precision_score(y_test, y_pred)
             recall = recall_score(y_test, y_pred)
@@ -94,10 +100,11 @@ class ModelTrainer:
             preprocessing_obj = load_object(file_path=self.data_transformation_artifact.transformed_object_file_path)
             logging.info("Preprocessing obj loaded.")
 
-            # Check if the model's accuracy meets the expected threshold
-            if accuracy_score(train_arr[:, -1], trained_model.predict(train_arr[:, :-1])) < self.model_trainer_config.expected_accuracy:
-                logging.info("No model found with score above the base score")
-                raise Exception("No model found with score above the base score")
+            # Minimum quality on the untouched test set. Accuracy is not used:
+            # predicting "No" for everyone already scores about 0.88.
+            if metric_artifact.f1_score < self.model_trainer_config.expected_f1_score:
+                logging.info("Model did not meet the held-out F1 threshold")
+                raise Exception("Model did not meet the held-out F1 threshold")
 
             # Save the final model object that includes both preprocessing and the trained model
             logging.info("Saving new model as performace is better than previous one.")

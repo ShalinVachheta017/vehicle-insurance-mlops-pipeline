@@ -33,11 +33,18 @@ categorical_columns:
 
 drop_columns: _id
 
-# for data transformation
-num_features:
-  - Age
-  - Vintage
+# value checks (data validation); no column may contain nulls
+allowed_values:
+  Gender: [Female, Male]
+  Vehicle_Age: ["< 1 Year", "1-2 Year", "> 2 Years"]
+  Vehicle_Damage: ["Yes", "No"]
+  Driving_License: [0, 1]
+  Previously_Insured: [0, 1]
+  Response: [0, 1]
 
-
-mm_columns:
-  - Annual_Premium
+ranges:
+  Age: [18, 100]
+  Region_Code: [0, 100]
+  Annual_Premium: [0, 10000000]
+  Policy_Sales_Channel: [0, 500]
+  Vintage: [0, 10000]

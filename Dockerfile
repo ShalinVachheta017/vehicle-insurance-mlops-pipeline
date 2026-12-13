@@ -1,21 +1,26 @@
-# Use an official Python 3.10 image from Docker Hub
-FROM python:3.10-slim-buster
+# FROM chooses the base image for this container.
+# Here it starts from Python 3.10 on a slim Debian image.
+FROM python:3.10-slim-bookworm
 
-# Set the working directory
+# WORKDIR sets the default folder inside the container for next commands.
+# If /app does not exist, Docker creates it.
 WORKDIR /app
 
-# Copy requirements first for better caching
+# COPY moves requirements.txt from your project into the container.
+# We copy this first so Docker can cache dependency install layers.
 COPY requirements.txt /app/requirements.txt
 
-# Install the dependencies with no cache to ensure fresh packages
+# RUN executes commands while building the image.
+# This upgrades pip and installs Python packages from requirements.txt.
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -r requirements.txt
 
-# Copy the rest of your application code
+# COPY . /app copies the rest of your project files into the image.
 COPY . /app
 
-# Expose the port FastAPI will run on
+# EXPOSE documents that the app listens on port 5000 in the container.
 EXPOSE 5000
 
-# Command to run the FastAPI app
+# CMD is the default command when container starts.
+# It runs your app entry file.
 CMD ["python3", "app.py"]

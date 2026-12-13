@@ -75,6 +75,7 @@ DATA_INGESTION_DIR_NAME: str = "data_ingestion"
 DATA_INGESTION_FEATURE_STORE_DIR: str = "feature_store"
 DATA_INGESTION_INGESTED_DIR: str = "ingested"
 DATA_INGESTION_TRAIN_TEST_SPLIT_RATIO: float = 0.25
+RANDOM_STATE: int = 42
 
 # -----------------------------------------------------------------------------
 # 6) Data validation constants
@@ -98,16 +99,17 @@ DATA_TRANSFORMATION_TRANSFORMED_OBJECT_DIR: str = "transformed_object"
 MODEL_TRAINER_DIR_NAME: str = "model_trainer"
 MODEL_TRAINER_TRAINED_MODEL_DIR: str = "trained_model"
 MODEL_TRAINER_TRAINED_MODEL_NAME: str = "model.pkl"
-MODEL_TRAINER_EXPECTED_SCORE: float = 0.6
-MODEL_TRAINER_MODEL_CONFIG_FILE_PATH: str = os.path.join("config", "model.yaml")
+MODEL_TRAINER_EXPECTED_F1_SCORE: float = 0.35  # predicting "Yes" for everyone scores about 0.22
 
-# Model hyperparameters
-MODEL_TRAINER_N_ESTIMATORS = 300
-MODEL_TRAINER_MIN_SAMPLES_SPLIT: int = 7
-MODEL_TRAINER_MIN_SAMPLES_LEAF: int = 6
-MIN_SAMPLES_SPLIT_MAX_DEPTH: int = 10
-MIN_SAMPLES_SPLIT_CRITERION: str = "entropy"
-MIN_SAMPLES_SPLIT_RANDOM_STATE: int = 101
+# HistGradientBoostingClassifier settings, chosen by 5-fold cross-validation on the
+# training split. Small learning rate, large leaves and L2 are the regularization.
+MODEL_TRAINER_PARAMS: dict = {
+    "learning_rate": 0.03,
+    "max_iter": 400,
+    "max_leaf_nodes": 31,
+    "min_samples_leaf": 200,
+    "l2_regularization": 1.0,
+}
 
 # -----------------------------------------------------------------------------
 # 9) Model evaluation + model registry constants
