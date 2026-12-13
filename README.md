@@ -178,7 +178,7 @@ partition only, and evaluates against the original, untouched test rows. It
 prints accuracy, the confusion matrix, per-class precision/recall/F1, average
 precision, and ROC AUC. Treat these as offline hold-out estimates, not evidence
 of live production performance. The pipeline also uses this hold-out partition
-for its accuracy threshold and incumbent-model comparison, so repeated tuning
+for its minimum F1 threshold and incumbent-model comparison, so repeated tuning
 against it can bias the reported score; use a separate validation set for
 repeated model selection and reserve a final test set for the last evaluation.
 

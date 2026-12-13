@@ -12,6 +12,7 @@ from sklearn.metrics import (
     average_precision_score,
     classification_report,
     confusion_matrix,
+    f1_score,
     roc_auc_score,
 )
 from sklearn.model_selection import train_test_split
@@ -96,9 +97,10 @@ def evaluate(data_path: Path) -> None:
     print(f"Untouched test rows: {len(y_test):,}")
     print(f"Test class counts: {y_test.value_counts().sort_index().to_dict()}")
     print(f"Test accuracy: {test_accuracy:.4f}")
+    test_f1 = f1_score(y_test, predictions)
     print(
-        f"Expected accuracy threshold ({config.expected_accuracy:.2f}) met: "
-        f"{test_accuracy >= config.expected_accuracy}"
+        f"Expected F1 threshold ({config.expected_f1_score:.2f}) met: "
+        f"{test_f1 >= config.expected_f1_score}"
     )
     print("\nConfusion matrix (rows=true [0, 1], columns=predicted [0, 1]):")
     print(matrix)

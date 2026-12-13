@@ -26,11 +26,7 @@ class Proj1Estimator:
 
 
     def is_model_present(self,model_path):
-        try:
-            return self.s3.s3_key_path_available(bucket_name=self.bucket_name, s3_key=model_path)
-        except MyException as e:
-            print(e)
-            return False
+        return self.s3.s3_key_path_available(bucket_name=self.bucket_name, s3_key=model_path)
 
     def load_model(self,)->MyModel:
         """
