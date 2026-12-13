@@ -49,10 +49,8 @@ All results below come from the test group.
 
 "Interested" means the customer said yes to a question. It does not mean they bought.
 
-**The model is only a little better than a simple one.** A basic model (logistic regression)
-gets ROC AUC 0.84 to 0.85 (it depends on how the data is prepared), and my model gets 0.86. Most of the information is in two facts: does the
-customer already have insurance, and was the car damaged before. So the main value of this
-project is honest testing and a clear call list, not a complex model.
+**Why 75% and 76%?** The app says "yes" to 28.4 of 100 customers, so it reaches 76% of the
+interested ones. If you call exactly 28 of 100, you reach about 75%.
 
 ## How it works
 
@@ -108,6 +106,13 @@ use accuracy.
 
 More details: [model comparison](docs/model-comparison.md).
 
+## Where the signal comes from
+
+The model is only a little better than a simple one. A basic model (logistic regression)
+gets ROC AUC 0.84 to 0.85 (it depends on how the data is prepared), and my model gets 0.86. Most of the information is in two facts: does the
+customer already have insurance, and was the car damaged before. So the main value of this
+project is honest testing and a clear call list, not a complex model.
+
 ## What is better now
 
 | Before | Now |
@@ -117,7 +122,7 @@ More details: [model comparison](docs/model-comparison.md).
 | Anyone could start training from the website | Training runs separately |
 | No tests before release | Tests run first. A bad release can be undone |
 
-## Speed, testing with real customers, and fairness
+## More details
 
 - **Speed:** on my computer, the app answers about 135 requests per second. Scoring all
   381,000 customers takes about 6 seconds.
