@@ -247,3 +247,16 @@ Project documentation/
 crashcourse.txt
 project_flow.txt
 workflow.txt
+
+# Kept on this computer only, not published
+brag-output*/
+.vscode/
+catboost_info/
+Vehicle Insurance improvement plan and video scripts.md
+docs/mlops-roadmap/
+docs/project-anatomy.png
+docs/mlops-tech-stack.png
+notebook/exp-notebook.ipynb
+PROJECT_STRUCTURE.md
+template.py
+demo.py

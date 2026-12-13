@@ -12,6 +12,10 @@ customers**.
 
 **Stack:** Python, scikit-learn, FastAPI, MongoDB, Docker, GitHub Actions, AWS (S3, ECR, EC2).
 
+[![30 second overview of the project](docs/video/overview-30s.gif)](docs/video/overview-30s.mp4)
+
+*The project in 30 seconds. The [2 minute technical walkthrough](#technical-walkthrough) is at the end.*
+
 ## What is in this project
 
 | Topic | In short |
@@ -24,14 +28,6 @@ customers**.
 | [Deployment](#deployment-on-aws) | GitHub Actions, Docker, ECR, EC2, S3, rollback |
 | [Scalability and monitoring](#scalability-and-monitoring) | Measured latency, logs, drift report |
 | [Limitations and future work](#limitations) | What it cannot do, and what comes next |
-
-## Watch
-
-| [![30 second overview](docs/video/overview-30s.jpg)](docs/video/overview-30s.mp4) | [![2 minute technical walkthrough](docs/video/technical-2min.jpg)](docs/video/technical-2min.mp4) |
-|---|---|
-| **30 seconds:** problem, result, stack | **2 minutes:** pipeline, evaluation, fairness, releases |
-
-The videos have captions and music; a voice track is still to be added.
 
 ## Results
 
@@ -223,6 +219,12 @@ Then open `http://localhost:5000`.
 - [Model card](docs/model-card.md): cost of a call, SHAP explanations, results by age
 - [Model comparison](docs/model-comparison.md) and [data analysis notebook](notebook/exp-notebook-2.0.ipynb)
 - [Setup guide](docs/setup.md)
+
+## Technical walkthrough
+
+Two minutes on the pipeline, evaluation, fairness audit and releases.
+
+[![2 minute technical walkthrough](docs/video/technical-2min.gif)](docs/video/technical-2min.mp4)
 
 ## License
 

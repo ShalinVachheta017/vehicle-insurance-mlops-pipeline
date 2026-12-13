@@ -26,6 +26,11 @@ docs/
 test_utilities/
 scripts/
 tests/
+experiments/
+brag-output*/
+.vscode/
+catboost_info/
+Vehicle Insurance improvement plan and video scripts.md
 template.py
 demo.py
 README.md

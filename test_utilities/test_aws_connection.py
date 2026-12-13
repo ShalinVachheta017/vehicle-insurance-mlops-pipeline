@@ -43,7 +43,7 @@ if AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY:
         # Try to access the bucket
         response = s3_client.head_bucket(Bucket=MODEL_BUCKET_NAME)
         print(f"✅ Successfully connected to S3 bucket: {MODEL_BUCKET_NAME}")
-        print("✅ You can now run: python demo.py")
+        print("✅ You can now run: python -m src.pipeline.training_pipeline")
     except Exception as e:
         print(f"⚠️  Bucket access test: {str(e)}")
         print("If you see AccessDenied, wait a bit - AWS may still be processing the new credentials.")

@@ -117,7 +117,8 @@ MODEL_TRAINER_PARAMS: dict = {
 MODEL_EVALUATION_CHANGED_THRESHOLD_SCORE: float = 0.02
 
 # S3 bucket + key where you push/load models (model registry)
-MODEL_BUCKET_NAME = "vehicle-insurance-mlops-ytproject"
+# S3 bucket names are global: set MODEL_BUCKET_NAME if this one is taken.
+MODEL_BUCKET_NAME = os.getenv("MODEL_BUCKET_NAME") or "vehicle-insurance-model-registry"
 MODEL_PUSHER_S3_KEY = "model-registry"
 
 # -----------------------------------------------------------------------------

@@ -32,7 +32,10 @@ docker run --env-file .env -p 5000:5000 vehicle-insurance-mlops
 
 ## Deployment to AWS
 
-1. Create an ECR repository, an S3 bucket and an IAM user with access to them.
+1. Create an ECR repository, an S3 bucket named `vehicle-insurance-model-registry` and an IAM
+   user with access to them. Bucket names are global: if that one is taken, pick another and set
+   `MODEL_BUCKET_NAME` for training and for the container (`-e MODEL_BUCKET_NAME=...` in
+   `.github/workflows/aws.yaml`).
 2. Create an EC2 instance, install Docker, register it as a self-hosted GitHub Actions
    runner and open port 5000.
 3. Add the repository secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
