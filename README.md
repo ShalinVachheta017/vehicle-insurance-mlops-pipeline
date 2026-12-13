@@ -12,6 +12,19 @@ customers**.
 
 **Stack:** Python, scikit-learn, FastAPI, MongoDB, Docker, GitHub Actions, AWS (S3, ECR, EC2).
 
+## What is in this project
+
+| Topic | In short |
+|---|---|
+| [Imbalanced data](#imbalanced-data) | 12% positives, handled with a tuned threshold instead of resampling |
+| [Data leakage](#data-leakage) | Found, reproduced and fixed |
+| [What the new approach improves](#what-the-new-approach-improves) | Before and after |
+| [A/B testing](#ab-test-design) | How to prove the calls sell more |
+| [System design](#system-design) | Batch and API, training gate, model store |
+| [Deployment](#deployment-on-aws) | GitHub Actions, Docker, ECR, EC2, S3, rollback |
+| [Scalability and monitoring](#scalability-and-monitoring) | Measured latency, logs, drift report |
+| [Limitations and future work](#limitations) | What it cannot do, and what comes next |
+
 ## Watch
 
 | [![30 second overview](docs/video/overview-30s.jpg)](docs/video/overview-30s.mp4) | [![2 minute technical walkthrough](docs/video/technical-2min.jpg)](docs/video/technical-2min.mp4) |
@@ -36,11 +49,34 @@ customer said they are interested, not that they bought.
 
 ![Call budget](docs/figures/call_budget.png)
 
-## How I checked the results: class imbalance and data leakage
+## Imbalanced data
 
 **The problem.** Only 12.3% of customers are interested. Always answering "no" gives 88%
 accuracy and finds nobody, so accuracy is not used. The model is judged by average
 precision, ROC AUC, recall and lift.
+
+**What I tried, and what I kept.**
+
+| Method | Result | Decision |
+|---|---|---|
+| Class weights | Cross-validated average precision 0.369 against 0.372 without; probabilities much worse (Brier 0.172 against 0.087) | Not used |
+| SMOTEENN (the first version) | Test average precision 0.350 against 0.370 now, though the algorithm changed too | Not used |
+| Synthetic rows added to training | Average precision 0.368 against 0.371 | Not used |
+| **Natural data and a tuned threshold** | ROC AUC 0.858, average precision 0.371 | **Used** |
+
+**Why precision and F1 look modest.** The customer attributes do not separate interested
+customers well enough: among people who look alike, most still say no. Reaching 76% of interested
+customers means calling about 28%, which gives precision 0.33 and F1 0.46. Average
+precision of 0.37 is three times what random ranking gives (0.12).
+
+**Two thresholds, two uses.** The app's yes/no answer uses a threshold tuned for F1 on the
+training data. For planning calls, the [model card](docs/model-card.md) shows a cut-off
+based on the cost of a call, using assumed costs.
+
+Full comparison: [docs/model-comparison.md](docs/model-comparison.md). Exploration:
+[notebook/exp-notebook-2.0.ipynb](notebook/exp-notebook-2.0.ipynb).
+
+## Data leakage
 
 **Data leakage: found, reproduced, fixed.** The first version applied SMOTEENN to the test
 set as well as the training set. That made the test set easy: 52.6% of its rows were
@@ -55,28 +91,40 @@ set as well as the training set. That made the test set easy: 52.6% of its rows 
 The same model drops from 0.933 to 0.425 on real data. Nothing is resampled now. Reproduce
 it with `python scripts/reproduce_leakage.py` (needs `pip install imbalanced-learn`).
 
-**Balancing the classes: what I tried, and what I kept.**
+## What the new approach improves
 
-| Method | Result | Decision |
+| | Before | Now |
 |---|---|---|
-| Class weights | Cross-validated average precision 0.369 against 0.372 without; probabilities much worse (Brier 0.172 against 0.087) | Not used |
-| SMOTEENN (the first version) | Test average precision 0.350 against 0.370 now, though the algorithm changed too | Not used |
-| Synthetic rows added to training | Average precision 0.368 against 0.371 | Not used |
-| **Natural data and a tuned threshold** | ROC AUC 0.858, average precision 0.371 | **Used** |
+| Evaluation | F1 0.933 on a resampled test set | Measured on an untouched test set |
+| Model | Random Forest with SMOTEENN | Regularized gradient boosting, tuned threshold |
+| Test average precision | 0.350 | 0.370 |
+| Test precision / recall | 0.276 / 0.932 | 0.329 / 0.762 (fewer wasted calls, more missed customers) |
+| Training speed | Random forest | Gradient boosting, more than 10 times faster in cross-validation |
+| Model promotion | Accepted a new model if the old one failed to load | Same test rows, minimum gain, stops on any error |
+| Serving | Model downloaded on every request | Loaded once |
+| Training access | Public web route | Separate job, not in the web app |
+| Releases | One `latest` tag, no tests | Tests first, commit-tagged images, rollback |
 
-**Why precision and F1 look modest.** The customer attributes do not separate buyers well
-enough: among people who look alike, most still say no. Reaching 76% of interested
-customers means calling about 28%, which gives precision 0.33 and F1 0.46. Average
-precision of 0.37 is three times what random ranking gives (0.12).
+## A/B test design
 
-**Two thresholds, two uses.** The app's yes/no answer uses a threshold tuned for F1 on the
-training data. For planning calls, the [model card](docs/model-card.md) shows a cut-off
-based on the cost of a call, using assumed costs.
+The model predicts who is interested, not whether a call changes anything. Proving that
+needs an experiment:
 
-Full comparison: [docs/model-comparison.md](docs/model-comparison.md). Exploration:
-[notebook/exp-notebook-2.0.ipynb](notebook/exp-notebook-2.0.ipynb).
+| Group | Who | Action |
+|---|---|---|
+| A | Top of the model's ranking | Call |
+| B | Customers picked the current way | Call |
+| Holdout | Random 10% of each | No call |
 
-## How it works
+- **Primary metric:** policies sold per 100 selected customers within 60 days.
+- **Guardrails:** complaints, opt-outs, mix by age and gender.
+- **Sample size** (5% significance, 80% power): at 5% baseline conversion, 8,158 customers
+  per group to detect a 20% relative lift.
+
+Full plan, including when to stop: [docs/ab-test-plan.md](docs/ab-test-plan.md). It has not
+been run; it needs a real campaign.
+
+## System design
 
 ```mermaid
 flowchart LR
@@ -89,25 +137,17 @@ flowchart LR
     I --> K[Request and prediction logs]
 ```
 
-- **Model:** gradient boosting with a decision threshold tuned by cross-validation.
-- **Promotion:** a new model must beat the current one by more than 0.02 F1 on the same
-  test rows. Any error loading the current model stops the run.
-- **One encoding** for training, evaluation and serving, so they cannot drift apart.
-- **API:** `POST /predict` returns a probability, a decision and the model version.
-  `GET /ready` confirms the model is loaded.
-
-## Monitoring and scale
-
-| What | Today |
+| Decision | Why |
 |---|---|
-| Latency and errors | JSON request log with a request ID |
-| Model behaviour | JSON prediction log: probability, decision, model version |
-| Input drift | `python scripts/drift_report.py reference.csv current.csv` (PSI) |
-| Throughput | About 135 requests/s from one process (measured on a desktop) |
-| Batch | 381,109 customers scored and ranked in about 6 seconds |
+| Batch scoring first, API for single lookups | A sales team works from a list, and customer data changes slowly |
+| One feature encoding for training and serving | They cannot drift apart |
+| A new model needs a gain above 0.02 F1 on the same test rows | Stops silent regressions |
+| Any error loading the current model stops the run | Never replaces a model it could not compare with |
+| No feature store, streaming or Kubernetes | Eight stable attributes and 381,000 rows do not need them |
 
-Dashboards, alarms, autoscaling and scheduled drift checks are designed but not built:
-see the [system design](docs/system-design.md).
+`POST /predict` returns a probability, a decision and the model version. `GET /ready`
+confirms the model is loaded. Full design with failure modes, service targets and build
+order: [docs/system-design.md](docs/system-design.md).
 
 ## Deployment on AWS
 
@@ -128,6 +168,24 @@ commit-tagged images and rollback, has not yet run against AWS.
 
 Setup steps: [docs/setup.md](docs/setup.md).
 
+## Scalability and monitoring
+
+| Measured | Result |
+|---|---|
+| One API process | About 135 requests/s, p95 about 42 ms with 4 concurrent clients |
+| Tuning | One model thread per request raised throughput from 97 to 136 requests/s |
+| Batch | 381,109 customers scored and ranked in about 6 seconds |
+
+Measured on a desktop, not in the cloud. The API keeps no state, so it can scale by adding
+containers behind a load balancer (designed, not load-tested).
+
+| Monitoring | Today | Next |
+|---|---|---|
+| Latency and errors | JSON request log with a request ID | CloudWatch dashboard and alarms |
+| Model behaviour | JSON prediction log with model version | Alert when the share of "yes" shifts |
+| Input drift | PSI report: `python scripts/drift_report.py old.csv new.csv` | Run it on a schedule |
+| Business result | Not available | Lift measured from real call outcomes |
+
 ## Try it (no cloud account needed)
 
 ```bash
@@ -144,29 +202,27 @@ $env:LOCAL_MODEL_PATH="artifact/local_model.pkl"; python app.py
 
 Then open `http://localhost:5000`.
 
-## Built on a course template: what I changed
-
-The pipeline structure started from Vikash Das' MLOps course
-(`vikashishere/YT-MLops-Proj1`). On top of it:
-
-- Found and fixed the test-set leak, with a [script that reproduces it](scripts/reproduce_leakage.py).
-- Replaced Random Forest with SMOTEENN by regularized gradient boosting.
-- Made model promotion fail closed; added data and input validation, and tests.
-- One feature encoding, a JSON API and batch ranking.
-- [Model card](docs/model-card.md) with SHAP, cost of a call and results by age.
-- [A/B test plan](docs/ab-test-plan.md), [system design](docs/system-design.md) and measured latency.
-- A release workflow that waits for tests, and a non-root container.
-
-## Limitations and roadmap
+## Limitations
 
 - **Age:** very few customers aged 25 or under, or over 65, are contacted. A real insurer
   needs a fairness and legal review.
 - The model predicts interest, not purchase, and not whether a call changes anything.
 - One static data snapshot, so no test on a later time period.
+- The AWS resources are currently switched off.
 
-Next: set up AWS again with GitHub OIDC and an instance role instead of access keys,
-CloudWatch alarms, scheduled drift checks and nightly scoring, MLflow with a model
-registry, and the A/B test.
+## Future work
+
+1. **MLflow** for experiment tracking and a model registry with numbered versions.
+2. Set up AWS again with GitHub OIDC and an instance role instead of access keys.
+3. CloudWatch alarms, scheduled drift checks and a nightly scoring job.
+4. Capture call outcomes, then run the A/B test.
+5. Two containers behind a load balancer with autoscaling.
+
+## Documents
+
+- [Model card](docs/model-card.md): cost of a call, SHAP explanations, results by age
+- [Model comparison](docs/model-comparison.md) and [data analysis notebook](notebook/exp-notebook-2.0.ipynb)
+- [Setup guide](docs/setup.md)
 
 ## License
 

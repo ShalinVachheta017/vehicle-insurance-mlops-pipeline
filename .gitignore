@@ -242,3 +242,8 @@ Project documentation/
 
 # trained models are not stored in git
 *.pkl
+
+# personal notes
+crashcourse.txt
+project_flow.txt
+workflow.txt

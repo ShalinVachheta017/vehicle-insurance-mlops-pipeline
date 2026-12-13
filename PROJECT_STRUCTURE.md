@@ -144,9 +144,6 @@ See `requirements.txt` for full list. Key packages:
 | **template.py**         | Template for creating new modules/scripts.                                  |
 | **LICENSE**             | MIT License file.                                                           |
 | **README.md**           | Main project documentation and usage instructions.                          |
-| **crashcourse.txt**     | Learning notes and crash course summary.                                    |
-| **project_flow.txt**    | Describes the project workflow.                                             |
-| **workflow.txt**        | Workflow steps in text format.                                              |
 
 ---
 
