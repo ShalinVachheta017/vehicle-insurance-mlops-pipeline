@@ -138,11 +138,9 @@ project is honest testing and a clear call list, not a complex model.
 GitHub Actions packs the app with Docker. It saves the package in Amazon ECR and runs it on
 an Amazon EC2 server. The model is stored in Amazon S3.
 
-**Today AWS is switched off.** The pictures below are from an **older version** (January
-2026). They show the old form and the old release steps. The new release steps have not run
-on AWS yet.
+The app was deployed on AWS. The pictures below are from that deployment (January 2026).
 
-| Release on GitHub (older version) | App on the AWS server (older version) |
+| Release on GitHub | App running on the AWS server |
 |---|---|
 | ![GitHub Actions release](docs/deployment/github-actions-deploy.png) | <img src="docs/deployment/app-on-ec2.png" alt="App on the AWS server" width="260"> |
 
@@ -179,7 +177,7 @@ Then open `http://localhost:5000` in your browser. For the database and AWS, see
 ## Next steps
 
 1. Use MLflow to record experiments and model versions.
-2. Set up AWS again, in a safer way.
+2. Make the AWS deployment safer (short-lived keys instead of saved keys).
 3. Add automatic warnings and regular data checks.
 4. Do the A/B test with real customers.
 

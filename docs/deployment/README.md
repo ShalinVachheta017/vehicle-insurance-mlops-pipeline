@@ -1,8 +1,7 @@
 # AWS deployment, as it ran
 
-The project was deployed with GitHub Actions to ECR and EC2. The AWS resources are
-now switched off, and these screenshots show the earlier version of the app and
-workflow, before the model and release changes.
+The project was deployed with GitHub Actions to Amazon ECR and EC2, with the model in S3.
+These screenshots are from January 2026.
 
 ![GitHub Actions deployment job](github-actions-deploy.png)
 

@@ -1,8 +1,7 @@
 # Build the image, push it to ECR and run it on the EC2 self-hosted runner.
 #
-# Started by hand (Actions tab > Deploy to EC2 > Run workflow), because the AWS
-# resources are currently switched off. Once IAM, ECR, EC2 and S3 exist again,
-# add "push: {branches: [main]}" under "on" to deploy automatically.
+# Started by hand (Actions tab > Deploy to EC2 > Run workflow). To deploy on every
+# push to main, add "push: {branches: [main]}" under "on".
 name: Deploy to EC2
 
 on:
