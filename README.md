@@ -1,120 +1,130 @@
-# Who should the sales team call? Vehicle insurance cross-sell, end to end
+# Which customers should we call? A vehicle insurance project
 
 [![Tests](https://github.com/ShalinVachheta017/vehicle-insurance-mlops-pipeline/actions/workflows/tests.yaml/badge.svg)](https://github.com/ShalinVachheta017/vehicle-insurance-mlops-pipeline/actions/workflows/tests.yaml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-green.svg)](https://www.python.org/)
 [![Docker](https://img.shields.io/badge/Docker-tested%20in%20CI-blue.svg)](Dockerfile)
-[![AWS](https://img.shields.io/badge/AWS-S3%20%7C%20ECR%20%7C%20EC2-orange.svg)](#deployment-on-aws)
+[![AWS](https://img.shields.io/badge/AWS-S3%20%7C%20ECR%20%7C%20EC2-orange.svg)](#running-on-aws)
 
-Only 12% of 381,000 health insurance customers are interested in vehicle insurance. This
-project ranks them, so **calling the top 28% reaches about three in four of the interested
-customers**.
+An insurance company has 381,000 health insurance customers. It wants to sell them car
+insurance too. But only 12 out of 100 are interested.
 
-**Stack:** Python, scikit-learn, FastAPI, MongoDB, Docker, GitHub Actions, AWS (S3, ECR, EC2).
+My model sorts all customers, from most likely to least likely. **If the sales team calls
+only the first 28 out of 100, they reach about 75% of the interested customers.**
 
-[![30 second overview of the project](docs/video/overview-30s.gif)](docs/video/overview-30s.mp4)
+**Tools:** Python, scikit-learn, FastAPI, MongoDB, Docker, GitHub Actions, AWS (S3, ECR, EC2).
 
-*The project in 30 seconds. The [2 minute walkthrough](#technical-walkthrough) is at the end.*
+[![Short video: the project in 30 seconds](docs/video/overview-30s.gif)](docs/video/overview-30s.mp4)
+
+*The project in 30 seconds. A [2 minute video](#2-minute-video) is at the end.*
 
 ## Results
 
-Offline test on 95,278 customers the model never saw during training. "Interested" means
-the customer said so, not that they bought.
+I tested the model on 95,278 customers. It never saw them during training.
 
-| ROC AUC | Average precision | Recall | Precision | F1 |
-|---|---|---|---|---|
-| 0.858 | 0.369 | 0.762 | 0.329 | 0.459 |
+| What I measured | Result | What it means |
+|---|---|---|
+| Recall | 76% | It finds 76 of 100 interested customers |
+| Precision | 33% | 33 of 100 calls reach an interested customer |
+| F1 | 0.46 | One number that combines recall and precision |
+| ROC AUC | 0.86 | How well it sorts customers (0.5 is guessing, 1.0 is perfect) |
 
-Recall, precision and F1 describe the app's yes/no answer. The chart below shows what
-happens at other call budgets.
+![Chart: how many interested customers we reach when we call more people](docs/figures/call_budget.png)
 
-![Call budget](docs/figures/call_budget.png)
+- A simple rule ("no insurance yet, and the car had damage before") reaches only 57% with
+  the same number of calls.
+- The top 10% on the list are 3 times more interested than an average customer.
 
-- Calling the top 28% reaches about **75%** of interested customers. A simple rule ("not
-  insured and had vehicle damage") reaches 57% with the same number of calls.
-- The top 10% are **3.25 times** more likely to be interested than average.
+"Interested" means the customer said yes to a question. It does not mean they bought.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A[(MongoDB)] --> B[Ingest] --> C[Validate] --> D[Transform] --> E[Train]
-    E --> F{Better than the<br/>current model?}
-    F -- yes --> G[(S3 model)]
-    F -- no --> H[Keep current model]
-    G --> I[FastAPI in Docker]
-    G --> J[Ranked call list]
-    I --> K[Logs]
+    A[(Database)] --> B[Load data] --> C[Check data] --> D[Prepare data] --> E[Train model]
+    E --> F{Better than the<br/>old model?}
+    F -- yes --> G[(Save new model)]
+    F -- no --> H[Keep old model]
+    G --> I[Web app]
+    G --> J[Call list]
 ```
 
-The app takes a customer's details and returns a probability, a yes/no answer and the
-model version. A script ranks a whole customer file.
+1. The data comes from MongoDB, a database.
+2. The program checks the data and trains a model.
+3. A new model is used only if it is better than the old one.
+4. The web app answers for one customer: yes or no, and how likely (for example 43%).
+5. A script makes a sorted call list for all customers.
 
-## What I fixed
+## A mistake I found and fixed
 
-### Data leakage
+The first version showed a very good score. It was wrong.
 
-The first version added artificial customers to the **test set** (a method called
-SMOTEENN). Half the test rows became "interested" instead of 12%, so scores looked great.
+Only 12% of customers are interested. To help the model learn, the program made extra
+"interested" customers (a method called SMOTEENN). The mistake: it also did this in the
+**test data**. So half of the test customers were "interested". The test became too easy.
 
-| Setup | F1 |
+| | F1 score |
 |---|---|
-| Before: old model, altered test set | 0.933 (not valid) |
-| Same old model, real test set | 0.425 |
-| Now: current model, real test set | 0.459 |
+| Old model, changed test data | 0.93 (wrong) |
+| Old model, real test data | 0.43 |
+| New model, real test data | 0.46 |
 
-You can reproduce this with [one script](scripts/reproduce_leakage.py).
+This is called **data leakage**. You can see it yourself with
+[this script](scripts/reproduce_leakage.py).
 
-### Imbalanced data
+## Few interested customers: what I tried
 
-Always answering "no" is 88% accurate and finds nobody, so accuracy is not used.
+If a model always says "no", it is right 88% of the time. But it finds nobody. So I do not
+use accuracy.
 
-| Tried | Outcome |
+| Method | Result |
 |---|---|
-| Class weights | Ranking no better, probabilities much worse. Not used. |
-| SMOTEENN | Slightly worse ranking. Not used. |
-| Synthetic customers | No gain. Not used. |
-| **Real data with a tuned yes/no threshold** | **Used** |
+| Give interested customers more weight | Not better. Not used. |
+| Make extra interested customers (SMOTEENN) | A little worse. Not used. |
+| Make artificial data | Not better. Not used. |
+| **Use real data and change the limit for "yes"** | **Used** |
 
-F1 stays modest because similar-looking customers often answer differently. Details:
-[model comparison](docs/model-comparison.md).
+More details: [model comparison](docs/model-comparison.md).
 
-### What else is better now
+## What is better now
 
 | Before | Now |
 |---|---|
-| A new model was accepted if the old one failed to load | It must beat the old one on the same data; any error stops the run |
-| The model was downloaded on every request | Loaded once |
-| Anyone could start training from the web page | Training is a separate job |
-| Releases had no tests and no way back | Tests first, numbered images, automatic rollback |
+| A new model was accepted even if the old one had an error | If there is an error, everything stops |
+| The app downloaded the model for every request | The app loads it one time |
+| Anyone could start training from the website | Training runs separately |
+| No tests before release | Tests run first. A bad release can be undone |
 
-## Design, scale and experiments
+## Speed, testing with real customers, and fairness
 
-- **System design:** nightly ranked list for the sales team, API for single lookups. One
-  process handled about 135 requests per second on a desktop, and 381,000 customers are
-  scored in about 6 seconds. [Design, scaling and monitoring](docs/system-design.md)
-- **A/B test (planned, not run):** call the model's top customers against the current
-  method, with a group that gets no call. [Test plan and sample sizes](docs/ab-test-plan.md)
-- **Model card:** what each prediction is based on, the cost of a call, and who the model
+- **Speed:** on my computer, the app answers about 135 requests per second. Scoring all
+  381,000 customers takes about 6 seconds.
+- **Design and monitoring:** how to grow the system and watch it for problems.
+  [System design](docs/system-design.md)
+- **A/B test (a plan, not done yet):** call one group chosen by the model and one group
+  chosen the old way. Then compare the sales. [A/B test plan](docs/ab-test-plan.md)
+- **Model card:** why the model says yes or no, what a call costs, and which customers it
   misses. [Model card](docs/model-card.md)
 
-## Deployment on AWS
+## Running on AWS
 
-GitHub Actions builds a Docker image, stores it in Amazon ECR and runs it on EC2. The model
-is kept in S3.
+GitHub Actions packs the app with Docker. It saves the package in Amazon ECR and runs it on
+an Amazon EC2 server. The model is stored in Amazon S3.
 
-**Status:** an earlier version ran on AWS, shown below. AWS is switched off for now, and
-the new release workflow has not yet run there.
+**Today AWS is switched off.** An older version ran there, as these pictures show. The new
+release steps have not run on AWS yet.
 
-| Deployment job | App served from EC2 |
+| Release on GitHub | App running on the AWS server |
 |---|---|
-| ![GitHub Actions deployment](docs/deployment/github-actions-deploy.png) | <img src="docs/deployment/app-on-ec2.png" alt="App on EC2" width="260"> |
+| ![GitHub Actions release](docs/deployment/github-actions-deploy.png) | <img src="docs/deployment/app-on-ec2.png" alt="App on the AWS server" width="260"> |
 
-| EC2 instance | Images in ECR | Model in S3 |
+| Server (EC2) | App packages (ECR) | Saved model (S3) |
 |---|---|---|
-| ![EC2 instance](docs/deployment/ec2-instance.png) | ![ECR images](docs/deployment/ecr-images.png) | ![S3 model](docs/deployment/s3-model.png) |
+| ![EC2 server](docs/deployment/ec2-instance.png) | ![ECR packages](docs/deployment/ecr-images.png) | ![S3 model](docs/deployment/s3-model.png) |
 
-## Try it (no cloud account needed)
+## Try it on your computer
+
+You do not need AWS or a database.
 
 ```bash
 git clone https://github.com/ShalinVachheta017/vehicle-insurance-mlops-pipeline.git
@@ -128,34 +138,26 @@ $env:LOCAL_MODEL_PATH="artifact/local_model.pkl"; python app.py
 # macOS/Linux: LOCAL_MODEL_PATH=artifact/local_model.pkl python app.py
 ```
 
-Then open `http://localhost:5000`. For MongoDB and AWS, see the [setup guide](docs/setup.md).
+Then open `http://localhost:5000` in your browser. For the database and AWS, see the
+[setup guide](docs/setup.md).
 
-## Limits and next steps
+## Limits
 
-- Very few customers aged 25 or under, or over 65, are called. A real insurer would need a
-  fairness and legal review.
-- The model predicts interest, not whether a call changes anything.
-- The data is one snapshot, so it is not tested on a later period.
+- The model almost never picks customers aged 25 or younger, or older than 65. A real
+  company must check if this is fair and legal.
+- It tells who is interested. It does not tell if a phone call changes their decision.
+- The data is from one point in time. I could not test it on later data.
 
-Next: MLflow for experiment tracking and model versions, AWS set up again without
-long-lived keys, alarms and scheduled drift checks, then the A/B test.
+## Next steps
 
-## Words used here
+1. Use MLflow to record experiments and model versions.
+2. Set up AWS again, in a safer way.
+3. Add automatic warnings and regular data checks.
+4. Do the A/B test with real customers.
 
-| Word | Meaning |
-|---|---|
-| ROC AUC | How well the model ranks: 0.5 is guessing, 1 is perfect |
-| Average precision | Ranking quality when positives are rare; guessing scores 0.12 here |
-| Recall / precision | Share of interested customers found / share of calls that reach one |
-| F1 | One number combining recall and precision |
-| Data leakage | Test data influenced in a way that makes scores look better than reality |
-| Drift | New data no longer looks like the training data |
+## 2 minute video
 
-## Technical walkthrough
-
-Two minutes on the pipeline, evaluation, fairness and releases.
-
-[![2 minute technical walkthrough](docs/video/technical-2min.gif)](docs/video/technical-2min.mp4)
+[![Video: the full project in 2 minutes](docs/video/technical-2min.gif)](docs/video/technical-2min.mp4)
 
 ## License
 
