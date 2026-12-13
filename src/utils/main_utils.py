@@ -4,7 +4,6 @@ import sys
 import numpy as np
 import dill #type: ignore
 import yaml
-from pandas import DataFrame
 
 from src.exception import MyException
 from src.logger import logging

@@ -1,0 +1,9 @@
+# Tests, notebooks and the model report. Not installed in the Docker image.
+-r requirements.txt
+httpx
+ruff
+ipykernel
+matplotlib
+seaborn
+plotly
+shap

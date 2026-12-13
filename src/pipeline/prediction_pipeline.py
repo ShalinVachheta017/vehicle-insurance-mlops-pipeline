@@ -15,8 +15,7 @@ from src.utils.main_utils import load_object
 def get_estimator():
     """One estimator per process, so the model is downloaded from S3 only once.
 
-    It loads on the first prediction. Call get_estimator.cache_clear() after a
-    new model is pushed.
+    It loads on first use. Restart the app to pick up a new model.
 
     Set LOCAL_MODEL_PATH to serve a model file from disk without AWS.
     """
@@ -26,6 +25,16 @@ def get_estimator():
         return load_object(local_path)
     config = VehiclePredictorConfig()
     return Proj1Estimator(bucket_name=config.model_bucket_name, model_path=config.model_file_path)
+
+
+def model_version() -> str:
+    """Loads the model if needed. Models saved before versions existed say "unknown"."""
+    model = get_estimator()
+    if isinstance(model, Proj1Estimator):
+        if model.loaded_model is None:
+            model.loaded_model = model.load_model()
+        model = model.loaded_model
+    return getattr(model, "version", "unknown")
 
 
 def predict(dataframe: DataFrame):

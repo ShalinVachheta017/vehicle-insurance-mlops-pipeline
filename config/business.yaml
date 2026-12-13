@@ -1,0 +1,7 @@
+# ASSUMPTIONS, not measured. Replace with real figures from the business.
+currency: EUR
+cost_per_call: 5.0
+# Share of customers who say they are interested AND then buy after a call.
+conversion_rate: 0.20
+# Profit from one policy sold.
+value_per_sale: 300.0

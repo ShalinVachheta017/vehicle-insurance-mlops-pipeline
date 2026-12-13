@@ -1,6 +1,26 @@
 
 # Vehicle Insurance Data Pipeline (End-to-End MLOps)
 
+## At a glance
+
+**Problem:** only 12% of 381,000 insurance customers are interested in vehicle insurance.
+Who should the sales team call?
+
+**Result:** calling the top 28% of the model's ranking reaches 76% of the interested
+customers (offline test, ROC AUC 0.858).
+
+**What makes it honest:** the first version reported F1 above 0.9. That came from
+resampling the test data. [Found, fixed and reproducible](docs/model-comparison.md).
+
+| Read | For |
+|---|---|
+| [Model card](docs/model-card.md) | cost of a call, SHAP explanations, who the model misses |
+| [System design](docs/system-design.md) | batch or real time, latency, scaling, releases, monitoring |
+| [A/B test plan](docs/ab-test-plan.md) | how to prove that calls made this way sell more |
+| [Deployment screenshots](docs/deployment/) | the AWS deployment that ran before the resources were switched off |
+
+---
+
 ## Project Summary
 
 Imagine an insurance company with thousands of customers. It wants to understand who might be interested in vehicle insurance. I built a system that uses past customer data to predict possible interest. The challenge was not only making a prediction, but organizing the data and making the model usable outside a notebook.
@@ -151,9 +171,10 @@ src/
    The web app loads the latest model and provides:
 
    * prediction UI/API
-   * `POST /train` to run training. It is disabled unless `TRAIN_TOKEN` is set, and
-     needs that value in the `X-Train-Token` header. The deployment workflow does
-     not set it.
+   * `POST /predict` (JSON) returns the probability, the decision and the model version
+   * `GET /ready` confirms the model is loaded; `GET /health` that the process is up
+
+Training is not part of the web app. Run `python -m src.pipeline.training_pipeline`.
 
 ---
 
@@ -250,7 +271,7 @@ AWS_SECRET_ACCESS_KEY="..."
 AWS_DEFAULT_REGION="us-east-1"
 ```
 
-This configuration is for `demo.py`, `POST /train`, and prediction through the
+This configuration is for `demo.py` and prediction through the
 cloud-backed model store. For local training/evaluation without cloud access,
 use the previous section instead.
 
@@ -314,7 +335,7 @@ Then open: `http://localhost:5000`
 * `tests.yaml` runs the tests on every push and pull request, with no cloud access.
 * `aws.yaml` is started by hand while the AWS resources are switched off. It runs the
   tests, builds an image tagged with the commit SHA, pushes it to **ECR**, replaces the
-  container on **EC2**, and rolls back to the previous image if `/health` fails.
+  container on **EC2**, and rolls back to the previous image if `/ready` fails.
 
 ### Required GitHub Secrets (typical)
 
@@ -323,7 +344,6 @@ Then open: `http://localhost:5000`
 * `AWS_DEFAULT_REGION`
 * `ECR_REPO` (ECR repository URI/name)
 * `MONGODB_URL`
-* `TRAIN_TOKEN` (optional; training stays disabled without it)
 
 ---
 
@@ -364,7 +384,7 @@ Use these to quickly verify AWS connectivity and bucket access.
 The unit tests need no cloud access:
 
 ```bash
-pip install httpx
+pip install -r requirements-dev.txt
 python -m unittest discover tests
 ```
 
@@ -372,7 +392,7 @@ python -m unittest discover tests
 
 ## 🛣️ Roadmap
 
-* Add **model monitoring** (drift + performance logging)
+* Schedule the drift report and add dashboards and alarms
 * Add **experiment tracking** (e.g., MLflow)
 * Add **data/versioning** (e.g., DVC) and reproducible dataset snapshots
 * Add **structured model registry** versioning in S3 (tags/metadata)

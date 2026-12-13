@@ -3,16 +3,14 @@ Main application entry point for the Vehicle Insurance Data Pipeline MLops proje
 Handles orchestration of the pipeline and serves as the primary script to run the project.
 """
 
+import json
+import logging
 import os
-import secrets
-import subprocess
-import sys
-import threading
 import traceback
 from typing import Literal
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pandas import DataFrame
@@ -20,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from uvicorn import run as app_run
 
 from src.features import encode_features
-from src.pipeline.prediction_pipeline import get_estimator, predict, predict_proba
+from src.pipeline.prediction_pipeline import model_version, predict, predict_proba
 from src.request_logging import RequestLoggingMiddleware
 
 # -----------------------------
@@ -51,7 +49,18 @@ app.add_middleware(RequestLoggingMiddleware)
 # -----------------------------
 @app.get("/health")
 def health():
+    """The process is up."""
     return {"status": "ok"}
+
+
+@app.get("/ready")
+def ready():
+    """The model is loaded and can serve. Deployments check this one."""
+    try:
+        return {"status": "ok", "model_version": model_version()}
+    except Exception:
+        traceback.print_exc()
+        return JSONResponse({"status": "model not loaded"}, status_code=503)
 
 
 # -----------------------------
@@ -87,32 +96,34 @@ async def index(request: Request):
     return templates.TemplateResponse(request, "index.html", {"context": "Rendering"})
 
 
-_training_lock = threading.Lock()
+def score(record: DataForm, request: Request):
+    """Predict one customer. Returns (interested, probability, model version)."""
+    features = encode_features(DataFrame([record.model_dump()]))
+    interested = bool(predict(features)[0])
+    probability = float(predict_proba(features)[0])
+    version = model_version()
+    # Outputs only: request data is never logged.
+    logging.getLogger("prediction").info(json.dumps({
+        "event": "prediction", "request_id": request.state.request_id,
+        "model_version": version, "interested": interested, "probability": round(probability, 4),
+    }))
+    return interested, probability, version
 
 
-@app.post("/train")
-def train(request: Request):
-    """
-    Run the training pipeline. Disabled unless TRAIN_TOKEN is set.
-
-    A plain `def` runs in a worker thread, so predictions keep being served.
-    """
-    token = os.getenv("TRAIN_TOKEN")
-    if not token:
-        return JSONResponse({"status": False, "error": "Training is disabled"}, status_code=404)
-    if not secrets.compare_digest(request.headers.get("X-Train-Token", "").encode(), token.encode()):
-        return JSONResponse({"status": False, "error": "Invalid training token"}, status_code=401)
-    if not _training_lock.acquire(blocking=False):
-        return JSONResponse({"status": False, "error": "Training is already running"}, status_code=409)
+@app.post("/predict")
+def predict_json(record: DataForm, request: Request):
+    """JSON in, JSON out. Invalid input gets a 422 from the DataForm schema."""
     try:
-        # A separate process gives each run its own artifact folder and memory.
-        subprocess.run([sys.executable, "-m", "src.pipeline.training_pipeline"], cwd=BASE_DIR, check=True)
-        get_estimator.cache_clear()
-        return Response("Training successful!!!")
-    except subprocess.CalledProcessError:
-        return JSONResponse({"status": False, "error": "Training failed, see server logs"}, status_code=500)
-    finally:
-        _training_lock.release()
+        interested, probability, version = score(record, request)
+    except Exception:
+        traceback.print_exc()
+        return JSONResponse({"error": "Prediction failed"}, status_code=500)
+    return {
+        "interested": interested,
+        "probability": probability,
+        "model_version": version,
+        "request_id": request.state.request_id,
+    }
 
 
 @app.post("/")
@@ -126,11 +137,9 @@ async def predictRouteClient(request: Request):
         return JSONResponse({"status": False, "error": "Invalid prediction form data"}, status_code=422)
 
     try:
-        features = encode_features(DataFrame([form.model_dump()]))
-        value = predict(features)[0]
-        probability = predict_proba(features)[0]
+        interested, probability, _ = score(form, request)
 
-        label = "Response-Yes" if int(value) == 1 else "Response-No"
+        label = "Response-Yes" if interested else "Response-No"
         status = f"{label} (probability of interest {probability:.0%})"
 
         return templates.TemplateResponse(request, "index.html", {"context": status})

@@ -51,7 +51,6 @@ jobs:
         env:
           IMAGE: ${{ steps.ecr.outputs.registry }}/${{ secrets.ECR_REPO }}:${{ github.sha }}
           MONGODB_URL: ${{ secrets.MONGODB_URL }}
-          TRAIN_TOKEN: ${{ secrets.TRAIN_TOKEN }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION }}
@@ -59,13 +58,13 @@ jobs:
           start() {
             docker rm -f vehicleproj >/dev/null 2>&1 || true
             docker run -d --name vehicleproj --restart unless-stopped -p 5000:5000 \
-              -e MONGODB_URL -e TRAIN_TOKEN \
+              -e MONGODB_URL \
               -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION \
               "$1"
           }
           healthy() {
             for _ in $(seq 30); do
-              curl -fsS http://localhost:5000/health >/dev/null && return 0
+              curl -fsS http://localhost:5000/ready >/dev/null && return 0
               sleep 2
             done
             return 1
