@@ -6,7 +6,7 @@ from typing import Tuple
 
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
+from sklearn.metrics import f1_score, precision_score, recall_score
 
 from src.exception import MyException
 from src.logger import logging
@@ -57,7 +57,6 @@ class ModelTrainer:
 
             # Predictions and evaluation metrics
             y_pred = model.predict(x_test)
-            accuracy = accuracy_score(y_test, y_pred)
             f1 = f1_score(y_test, y_pred)
             precision = precision_score(y_test, y_pred)
             recall = recall_score(y_test, y_pred)
@@ -94,13 +93,11 @@ class ModelTrainer:
             preprocessing_obj = load_object(file_path=self.data_transformation_artifact.transformed_object_file_path)
             logging.info("Preprocessing obj loaded.")
 
-            # Gate the model on the untouched held-out test set, not resampled training data.
-            test_accuracy = accuracy_score(
-                test_arr[:, -1], trained_model.predict(test_arr[:, :-1])
-            )
-            if test_accuracy < self.model_trainer_config.expected_accuracy:
-                logging.info("Model did not meet the held-out accuracy threshold")
-                raise Exception("Model did not meet the held-out accuracy threshold")
+            # Minimum quality on the untouched test set. Accuracy is not used:
+            # predicting "No" for everyone already scores about 0.88.
+            if metric_artifact.f1_score < self.model_trainer_config.expected_f1_score:
+                logging.info("Model did not meet the held-out F1 threshold")
+                raise Exception("Model did not meet the held-out F1 threshold")
 
             # Save the final model object that includes both preprocessing and the trained model
             logging.info("Saving new model as performace is better than previous one.")
