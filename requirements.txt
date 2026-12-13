@@ -6,7 +6,6 @@ plotly
 seaborn
 scikit-learn==1.7.2
 pymongo
-from_root
 dill
 certifi
 PyYAML
@@ -17,6 +16,5 @@ fastapi
 python-multipart
 uvicorn
 jinja2
-imblearn
 python-dotenv
 # -e .

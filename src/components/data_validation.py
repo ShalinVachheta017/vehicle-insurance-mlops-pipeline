@@ -76,6 +76,22 @@ class DataValidation:
         except Exception as e:
             raise MyException(e, sys) from e
 
+    def find_invalid_values(self, df: DataFrame) -> list:
+        """Names each column that has nulls, unknown categories or out-of-range values."""
+        problems = []
+        checks = {
+            **{c: lambda s, v=v: s.isin(v) for c, v in self._schema_config["allowed_values"].items()},
+            **{c: lambda s, r=r: pd.to_numeric(s, errors="coerce").between(*r)
+               for c, r in self._schema_config["ranges"].items()},
+        }
+        for column, is_valid in checks.items():
+            if column not in df.columns:
+                continue  # reported by is_column_exist
+            bad = int((~is_valid(df[column])).sum())  # nulls are never valid
+            if bad:
+                problems.append(f"{column}: {bad} invalid rows")
+        return problems
+
     @staticmethod
     def read_data(file_path: str) -> DataFrame:
         try:
@@ -124,6 +140,11 @@ class DataValidation:
                 validation_error_msg += f"Columns are missing in test dataframe."
             else:
                 logging.info(f"All categorical/int columns present in testing dataframe: {status}")
+
+            for name, df in (("training", train_df), ("test", test_df)):
+                problems = self.find_invalid_values(df)
+                if problems:
+                    validation_error_msg += f"Invalid values in {name} dataframe ({'; '.join(problems)}). "
 
             validation_status = len(validation_error_msg) == 0
 

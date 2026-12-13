@@ -4,9 +4,8 @@ import sys
 from pathlib import Path
 
 import pandas as pd
-from imblearn.combine import SMOTEENN
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
     average_precision_score,
@@ -16,12 +15,14 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import MinMaxScaler, StandardScaler
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from src.components.model_trainer import build_model
 from src.constants import RANDOM_STATE, TARGET_COLUMN
 from src.entity.config_entity import ModelTrainerConfig
 
@@ -41,6 +42,11 @@ def prepare_features(dataframe: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+def top_share(y_true, scores, share=0.10):
+    """Response rate among the highest-scored share of customers."""
+    return y_true.iloc[(-scores).argsort()[: int(len(scores) * share)]].mean()
+
+
 def evaluate(data_path: Path) -> None:
     dataframe = pd.read_csv(data_path)
     if TARGET_COLUMN not in dataframe.columns:
@@ -54,12 +60,8 @@ def evaluate(data_path: Path) -> None:
         stratify=dataframe[TARGET_COLUMN],
     )
 
-    x_train = prepare_features(
-        x_train_df.assign(**{TARGET_COLUMN: y_train})
-    )
-    x_test = prepare_features(
-        x_test_df.assign(**{TARGET_COLUMN: y_test})
-    ).reindex(columns=x_train.columns, fill_value=0)
+    x_train = prepare_features(x_train_df)
+    x_test = prepare_features(x_test_df).reindex(columns=x_train.columns, fill_value=0)
 
     preprocessor = ColumnTransformer(
         transformers=[
@@ -71,58 +73,39 @@ def evaluate(data_path: Path) -> None:
     x_train = preprocessor.fit_transform(x_train)
     x_test = preprocessor.transform(x_test)
 
-    sampler = SMOTEENN(sampling_strategy="minority", random_state=RANDOM_STATE)
-    x_train_resampled, y_train_resampled = sampler.fit_resample(x_train, y_train)
-
-    config = ModelTrainerConfig()
-    model = RandomForestClassifier(
-        n_estimators=config._n_estimators,
-        min_samples_split=config._min_samples_split,
-        min_samples_leaf=config._min_samples_leaf,
-        max_depth=config._max_depth,
-        criterion=config._criterion,
-        random_state=config._random_state,
-    )
-    model.fit(x_train_resampled, y_train_resampled)
+    model = build_model().fit(x_train, y_train)
+    baseline = make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000)).fit(x_train, y_train)
 
     predictions = model.predict(x_test)
     probabilities = model.predict_proba(x_test)[:, 1]
-    test_accuracy = accuracy_score(y_test, predictions)
-    matrix = confusion_matrix(y_test, predictions, labels=[0, 1])
-    normalized_matrix = matrix / matrix.sum(axis=1, keepdims=True)
+    baseline_probabilities = baseline.predict_proba(x_test)[:, 1]
+    config = ModelTrainerConfig()
+    test_f1 = f1_score(y_test, predictions)
+    base_rate = y_test.mean()
 
     print(f"Dataset: {data_path}")
-    print(f"Train rows before resampling: {len(y_train):,}")
-    print(f"Train class counts after SMOTEENN: {pd.Series(y_train_resampled).value_counts().sort_index().to_dict()}")
-    print(f"Untouched test rows: {len(y_test):,}")
+    print(f"Train rows: {len(y_train):,}   Untouched test rows: {len(y_test):,}")
     print(f"Test class counts: {y_test.value_counts().sort_index().to_dict()}")
-    print(f"Test accuracy: {test_accuracy:.4f}")
-    test_f1 = f1_score(y_test, predictions)
-    print(
-        f"Expected F1 threshold ({config.expected_f1_score:.2f}) met: "
-        f"{test_f1 >= config.expected_f1_score}"
-    )
+    print(f"Decision threshold (tuned on training rows): {model.best_threshold_:.3f}")
+    print(f"Test accuracy: {accuracy_score(y_test, predictions):.4f}")
+    print(f"Expected F1 threshold ({config.expected_f1_score:.2f}) met: {test_f1 >= config.expected_f1_score}")
     print("\nConfusion matrix (rows=true [0, 1], columns=predicted [0, 1]):")
-    print(matrix)
-    print("\nConfusion matrix normalized by true class:")
-    print(normalized_matrix)
+    print(confusion_matrix(y_test, predictions, labels=[0, 1]))
     print("\nClassification report:")
-    print(
-        classification_report(
-            y_test,
-            predictions,
-            labels=[0, 1],
-            target_names=["No response", "Response"],
-            zero_division=0,
-            digits=4,
+    print(classification_report(y_test, predictions, labels=[0, 1],
+                                target_names=["No response", "Response"], zero_division=0, digits=4))
+    for name, scores in (("Model", probabilities), ("Logistic regression baseline", baseline_probabilities)):
+        top = top_share(y_test, scores)
+        print(
+            f"{name}: average precision {average_precision_score(y_test, scores):.4f}, "
+            f"ROC AUC {roc_auc_score(y_test, scores):.4f}, "
+            f"top-10% precision {top:.4f}, lift {top / base_rate:.2f}"
         )
-    )
-    print(f"Average precision: {average_precision_score(y_test, probabilities):.4f}")
-    print(f"ROC AUC: {roc_auc_score(y_test, probabilities):.4f}")
+    print(f"Random outreach precision: {base_rate:.4f}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("data_path", type=Path, help="Path to the original, unresampled CSV.")
+    parser.add_argument("data_path", type=Path, help="Path to the original CSV.")
     args = parser.parse_args()
     evaluate(args.data_path)

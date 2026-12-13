@@ -1,6 +1,6 @@
 # FROM chooses the base image for this container.
 # Here it starts from Python 3.10 on a slim Debian image.
-FROM python:3.10-slim-buster
+FROM python:3.10-slim-bookworm
 
 # WORKDIR sets the default folder inside the container for next commands.
 # If /app does not exist, Docker creates it.

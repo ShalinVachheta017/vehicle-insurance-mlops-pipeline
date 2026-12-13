@@ -22,7 +22,7 @@ Demo script for testing or demonstrating features in the Vehicle Insurance Data 
 #     raise MyException(e, sys) from e
 
 
-from src.pipline.training_pipeline import TrainPipeline
+from src.pipeline.training_pipeline import TrainPipeline
 
 pipline = TrainPipeline()
 pipline.run_pipeline()
