@@ -118,26 +118,26 @@ class DataValidation:
             # Checking col len of dataframe for train/test df
             status = self.validate_number_of_columns(dataframe=train_df)
             if not status:
-                validation_error_msg += f"Columns are missing in training dataframe. "
+                validation_error_msg += "Columns are missing in training dataframe. "
             else:
                 logging.info(f"All required columns present in training dataframe: {status}")
 
             status = self.validate_number_of_columns(dataframe=test_df)
             if not status:
-                validation_error_msg += f"Columns are missing in test dataframe. "
+                validation_error_msg += "Columns are missing in test dataframe. "
             else:
                 logging.info(f"All required columns present in testing dataframe: {status}")
 
             # Validating col dtype for train/test df
             status = self.is_column_exist(df=train_df)
             if not status:
-                validation_error_msg += f"Columns are missing in training dataframe. "
+                validation_error_msg += "Columns are missing in training dataframe. "
             else:
                 logging.info(f"All categorical/int columns present in training dataframe: {status}")
 
             status = self.is_column_exist(df=test_df)
             if not status:
-                validation_error_msg += f"Columns are missing in test dataframe."
+                validation_error_msg += "Columns are missing in test dataframe."
             else:
                 logging.info(f"All categorical/int columns present in testing dataframe: {status}")
 

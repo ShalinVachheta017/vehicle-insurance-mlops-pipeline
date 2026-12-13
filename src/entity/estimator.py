@@ -2,6 +2,7 @@
 Defines estimator entity classes for the Vehicle Insurance Data Pipeline MLops project.
 """
 import sys
+from datetime import datetime, timezone
 
 import pandas as pd
 from pandas import DataFrame
@@ -27,6 +28,8 @@ class MyModel:
         :param trained_model_object: Input Object of trained model 
         """
         self.preprocessing_object = preprocessing_object
+        # Saved inside the model file, so every answer can be traced to a training run.
+        self.version = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         self.trained_model_object = trained_model_object
 
     def predict(self, dataframe: pd.DataFrame) -> DataFrame:

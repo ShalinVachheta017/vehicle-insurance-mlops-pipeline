@@ -18,8 +18,18 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # COPY . /app copies the rest of your project files into the image.
 COPY . /app
 
+# One model thread per request: measured 97 -> 136 requests/s (docs/system-design.md).
+ENV OMP_NUM_THREADS=1
+
+# Run as a normal user. The app writes logs/ and artifact/ under /app.
+RUN useradd --create-home appuser && mkdir -p /app/logs /app/artifact && chown -R appuser /app/logs /app/artifact
+USER appuser
+
 # EXPOSE documents that the app listens on port 5000 in the container.
 EXPOSE 5000
+
+HEALTHCHECK --interval=30s --timeout=3s \
+    CMD python3 -c "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"
 
 # CMD is the default command when container starts.
 # It runs your app entry file.

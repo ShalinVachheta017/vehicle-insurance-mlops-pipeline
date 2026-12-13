@@ -33,7 +33,7 @@ class DataIngestion:
         On Failure  :   Write an exception log and then raise an exception
         """
         try:
-            logging.info(f"Exporting data from mongodb")
+            logging.info("Exporting data from mongodb")
             my_data = Proj1Data()
             dataframe = my_data.export_collection_as_dataframe(collection_name=
                                                                    self.data_ingestion_config.collection_name)
@@ -72,11 +72,11 @@ class DataIngestion:
             dir_path = os.path.dirname(self.data_ingestion_config.training_file_path)
             os.makedirs(dir_path,exist_ok=True)
             
-            logging.info(f"Exporting train and test file path.")
+            logging.info("Exporting train and test file path.")
             train_set.to_csv(self.data_ingestion_config.training_file_path,index=False,header=True)
             test_set.to_csv(self.data_ingestion_config.testing_file_path,index=False,header=True)
 
-            logging.info(f"Exported train and test file path.")
+            logging.info("Exported train and test file path.")
         except Exception as e:
             raise MyException(e, sys) from e
 
