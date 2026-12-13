@@ -1,13 +1,24 @@
 
 # Vehicle Insurance Data Pipeline (End-to-End MLOps)
 
+## Project Summary
+
+Imagine an insurance company with thousands of customers. It wants to understand who might be interested in vehicle insurance. I built a system that uses past customer data to predict possible interest. The challenge was not only making a prediction, but organizing the data and making the model usable outside a notebook.
+
+The project prepares information, trains and checks a model, then makes predictions available through an application. I also worked with Docker, automated checks, and cloud deployment tools. I learned how the different parts of a machine learning project fit together, from raw data to a working service. These predictions support analysis, not insurance eligibility decisions.
+
+---
+
+## Technical Documentation
+
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-green.svg)](https://www.python.org/)
 [![Docker](https://img.shields.io/badge/Docker-ready-blue.svg)](Dockerfile)
 [![AWS](https://img.shields.io/badge/AWS-S3%20%7C%20ECR%20%7C%20EC2-orange.svg)](#-deployment-aws-ecr--ec2)
 [![CI/CD](https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-black.svg)](#-cicd-github-actions)
 
-An end-to-end **MLOps learning project** for **vehicle insurance response prediction** — covering data ingestion (MongoDB), model training and evaluation, S3 model storage, and an example Docker/GitHub Actions/AWS EC2 deployment.
+An end-to-end **MLOps project** that demonstrates a modular learning pipeline for **vehicle insurance response prediction** — from data ingestion (MongoDB) to training/evaluation, model versioning (S3), and deployment (Docker + GitHub Actions + AWS EC2).
 
 > Recruiter-friendly goal: if you skim only this README, you should still understand **what the project does**, **how it’s built**, and **how to run it**.
 
