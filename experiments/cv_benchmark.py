@@ -1,8 +1,11 @@
-"""Five-model, 5-fold benchmark with call-budget, age and calibration tables.
+"""5-fold benchmark of five alternatives and the current model, with call-budget, age and calibration tables.
 
 python experiments/cv_benchmark.py notebook/data.csv   (about 6 minutes)
 """
 import sys, time, numpy as np, pandas as pd
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from src.constants import MODEL_TRAINER_PARAMS
 from sklearn.model_selection import StratifiedKFold, train_test_split
 from sklearn.metrics import roc_auc_score, average_precision_score, f1_score, brier_score_loss
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
@@ -37,13 +40,16 @@ models={
  'Gradient boosting':lambda: HistGradientBoostingClassifier(random_state=SEED),
  'Gradient boosting + class weights':lambda: HistGradientBoostingClassifier(class_weight='balanced',random_state=SEED),
  'Gradient boosting + features':lambda: HistGradientBoostingClassifier(categorical_features=cat_idx,max_iter=400,learning_rate=0.05,early_stopping=True,random_state=SEED),
+ 'Current model (tuned, 8 features)':lambda: HistGradientBoostingClassifier(random_state=SEED,**MODEL_TRAINER_PARAMS),
 }
+# The current model does not use these three columns.
+Xc=Xb.drop(columns=['Gender','Driving_License','Vintage'])
 skf=StratifiedKFold(5,shuffle=True,random_state=SEED)
 out={}; oof_best=None
 for name,mk in models.items():
     t=time.time(); aucs=[];aps=[];f1s=[];oof=np.zeros(len(y))
     for tr,te in skf.split(Xb,y):
-        X=fe(Xb,tr) if 'features' in name else Xb
+        X=Xc if name.startswith('Current') else fe(Xb,tr) if 'features' in name and '+' in name else Xb
         Xtr,ytr=X.iloc[tr],y[tr]
         # threshold chosen on an inner validation split, never on the test fold
         a,b,ya,yb=train_test_split(Xtr,ytr,test_size=0.2,stratify=ytr,random_state=SEED)
@@ -53,8 +59,8 @@ for name,mk in models.items():
         aucs.append(roc_auc_score(y[te],p)); aps.append(average_precision_score(y[te],p)); f1s.append(f1_score(y[te],p>=th))
     out[name]=dict(auc=(np.mean(aucs),np.std(aucs)),ap=(np.mean(aps),np.std(aps)),f1=(np.mean(f1s),np.std(f1s)),brier=brier_score_loss(y,oof),sec=time.time()-t)
     print(name,{k:(np.round(v,4) if not isinstance(v,float) else round(v,4)) for k,v in out[name].items()},flush=True)
-    if name=='Gradient boosting + features': oof_best=oof
-# ranking metrics on out-of-fold predictions of the best model
+    if name.startswith('Current'): oof_best=oof
+# ranking, age and calibration tables: out-of-fold predictions of the current model
 o=np.argsort(-oof_best); ys=y[o]; cum=np.cumsum(ys)/ys.sum(); n=len(y)
 base_rate=y.mean()
 rows=[]

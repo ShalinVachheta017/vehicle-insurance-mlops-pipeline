@@ -173,6 +173,7 @@ Then open `http://localhost:5000` in your browser. For the database and AWS, see
   company must check if this is fair and legal.
 - It tells who is interested. It does not tell if a phone call changes their decision.
 - The data is from one point in time. I could not test it on later data.
+- After a new model is saved, you must restart the app to use it.
 
 ## Next steps
 
@@ -180,6 +181,7 @@ Then open `http://localhost:5000` in your browser. For the database and AWS, see
 2. Make the AWS deployment safer (short-lived keys instead of saved keys).
 3. Add automatic warnings and regular data checks.
 4. Do the A/B test with real customers.
+5. Load a new model without restarting the app.
 
 ## 2 minute video
 

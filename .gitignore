@@ -15,8 +15,6 @@ secrets/
 notebook/mongoDB_demo.ipynb
 
 # Interview preparation (personal study material)
-INTERVIEW_PREP.md
-Improvement or Correction December 2026.md
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
@@ -252,7 +250,6 @@ workflow.txt
 brag-output*/
 .vscode/
 catboost_info/
-Vehicle Insurance improvement plan and video scripts.md
 docs/mlops-roadmap/
 docs/project-anatomy.png
 docs/mlops-tech-stack.png
