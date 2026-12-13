@@ -1,28 +1,64 @@
-# System design
+# ML system design
 
-**Built** means it is in this repository and tested. **Planned** means it is not.
+**Built** means it is in this repository and tested. **Planned** means it is a design only.
+
+## 1. Problem and requirements
+
+A sales team has limited calls and needs to know whom to call first.
+
+| Requirement | Target (proposed) | Why |
+|---|---|---|
+| Ranked list for all customers | Refreshed nightly | Customer attributes change slowly |
+| Single lookup | p95 under 200 ms | An agent may ask during a call |
+| Availability of lookups | 99.5% in business hours | A missed lookup is not safety critical |
+| Traceability | Every answer names its model version | Audit and debugging |
+| Fairness | Contact rate by age reviewed every release | Known gap, see the model card |
+
+**Scale.** 381,000 customers. Scoring all of them takes about 6 seconds on one machine, and
+one API process serves about 135 requests/s. This problem does not need a cluster; the
+design work is in correctness, releases and monitoring.
+
+## 2. Architecture
 
 ```mermaid
-flowchart LR
-    A[(MongoDB)] --> T[Training job]
-    T --> V{Better than the<br/>current model?}
-    V -- yes --> S[(S3 model)]
-    V -- no --> K[Keep current model]
-    S --> API[FastAPI containers]
-    S --> BATCH[Batch scoring]
-    BATCH --> L[Ranked call list]
-    U[Single lookups] --> API
-    API --> LOG[Logs: request and prediction]
+flowchart TB
+    subgraph Offline
+      DB[(MongoDB)] --> VAL[Validate] --> TRAIN[Train] --> GATE{Beats current<br/>model?}
+      GATE -- yes --> REG[(Model store S3)]
+    end
+    subgraph Online
+      REG --> API1[API container]
+      REG --> API2[API container]
+      LB[Load balancer] --> API1
+      LB --> API2
+    end
+    REG --> BATCH[Nightly scoring] --> LIST[(Ranked list)] --> CRM[Sales tool]
+    AGENT[Agent] --> LB
+    API1 --> LOG[(Logs)]
+    API2 --> LOG
+    BATCH --> LOG
+    LOG --> MON[Dashboards, alarms, drift report]
+    CRM --> OUT[(Call outcomes)] --> DB
 ```
 
-## Real-time or batch?
-Batch first. A sales team works from a ranked list, and customer data changes slowly.
-`scripts/score_customers.py` read, scored, sorted and wrote all 381,109 rows in about
-6 seconds. The API is for single lookups.
+The feedback edge (call outcomes back to the database) is what turns a one-off model into a
+system. It does not exist yet.
 
-## Latency and throughput (measured)
-One app process on a 32-thread desktop, load client on the same machine, 1,000 requests
-per run, no errors. These are not cloud numbers.
+## 3. Key decisions
+
+| Decision | Choice | Alternative and why not |
+|---|---|---|
+| Serving | Batch first, API for lookups | Real-time only: pays for latency nobody needs |
+| Model file | Preprocessing and model in one artifact, shared encoding function | Separate services: more places for skew |
+| Feature store | None | Eight stable attributes read from one table do not justify it |
+| Streaming | None | No event changes a customer's score within minutes |
+| Orchestration | One Python pipeline, started by hand | Airflow or Step Functions once it runs on a schedule |
+| Compute | One EC2 instance now; two containers on ECS Fargate later | Kubernetes: more to operate than this needs |
+
+## 4. Latency and throughput (measured)
+
+One process on a 32-thread desktop, load client on the same machine, 1,000 requests per run,
+no errors. These are not cloud numbers.
 
 | Concurrent clients | Default threads | | `OMP_NUM_THREADS=1` | |
 |---|---|---|---|---|
@@ -31,41 +67,76 @@ per run, no errors. These are not cloud numbers.
 | 4 | 97 | 50 | 136 | 42 |
 | 16 | 97 | 184 | 133 | 150 |
 
-One process tops out near 135 requests/s. Starting many threads to score one row costs
-more than it saves, so the image uses one. Past four clients, requests only queue.
+Past four clients, requests only queue. Starting many threads to score one row costs more
+than it saves, so the image uses one.
 
-## How to scale
-The app is stateless: the model is loaded once from storage. Run more containers behind a
-load balancer and scale on request rate or p95 latency. Planned, not load-tested.
+## 5. Scaling plan (planned)
 
-## Where things run
-| Thing | Where | State |
+| Stage | Trigger | Change |
 |---|---|---|
-| Training | `python -m src.pipeline.training_pipeline`, outside the web app | Built |
-| Model file | S3, or a local file with `LOCAL_MODEL_PATH` | Built |
-| Data | MongoDB | Built |
-| Images | ECR, tagged with the commit SHA | Built, not yet run with this workflow |
+| 0, now | Demo | One container |
+| 1 | Needs to survive a restart or a failed host | Two containers behind a load balancer |
+| 2 | p95 above 200 ms or CPU above 60% for 5 minutes | Autoscale on request count per container |
+| 3 | Batch no longer fits its window | Split the customer file into chunks, one job each |
 
-## Releases and rollback
-- A new model must beat the current one on the same test rows, and any comparison error
-  stops the run. **Built.**
-- Deploy waits for tests, checks `/ready` (the model loads) and returns to the previous
-  image if it fails. **Built**, rollback checked only against a fake Docker.
-- Every answer carries `model_version`. **Built.**
-- Shadow mode, a model registry with numbered versions and data snapshots. **Planned.**
+The API keeps no state, so adding containers needs no code change. Predicting and then
+asking for the probability runs the model twice; doing it once is the first speed-up if
+latency ever matters.
 
-## Monitoring
-| Signal | How | State |
+## 6. Observability
+
+Four layers. Each needs a signal, a threshold and an action.
+
+| Layer | Signals | Alert (proposed) | Action | State |
+|---|---|---|---|---|
+| Service | Request rate, errors, p95, restarts | 5xx above 1% for 5 min, or p95 above 200 ms | Roll back or scale | Logs built; dashboard planned |
+| Data | Missing values, unknown categories, PSI per column | PSI above 0.25, or validation failures | Check the source before retraining | Report built; schedule planned |
+| Model | Share of "yes", probability distribution, model version | "Yes" share moves more than 5 points week on week | Compare with the last release | Log built; alert planned |
+| Business | Calls made, policies sold, lift over random, contact rate by age | Lift below 2 in the top 10% | Review targeting | Needs outcome data |
+
+A sketch for AWS: the container's JSON logs go to CloudWatch Logs, metric filters turn
+them into counts and latencies, alarms notify by SNS, and a scheduled job (EventBridge)
+runs the drift report and writes the result to S3.
+
+**Tracing** is a request ID today. Timed spans around loading, encoding and predicting
+(OpenTelemetry) are worth adding when there is more than one service.
+
+## 7. Retraining and releases
+
+- **Retrain** monthly, or when drift or a lift drop is confirmed. An alert starts a review,
+  never an automatic release.
+- **Gate:** minimum F1, then a gain of more than 0.02 over the current model on the same
+  rows. Any comparison error stops the run. *Built.*
+- **Deploy:** tests, image tagged with the commit, `/ready` check, previous image restored
+  if it fails. *Built; rollback checked only against a fake Docker.*
+- **Shadow, then canary:** score with both models silently, then send a small share of
+  traffic to the new one. *Planned.*
+- **Model registry:** numbered versions with the data snapshot and metrics. *Planned; today
+  S3 holds one `model.pkl`.*
+
+## 8. Failure modes
+
+| Failure | What happens now | Better |
 |---|---|---|
-| Latency, errors | JSON request log | Built |
-| Share of "yes", probabilities, model version | JSON prediction log | Built |
-| Input drift | `scripts/drift_report.py` (PSI per column) | Built, run by hand |
-| Dashboards, alarms, scheduled drift report | CloudWatch | Planned |
-| Real quality | Compare predictions with outcomes weeks later | Needs outcomes |
+| Model cannot load | `/ready` returns 503, deploy rolls back | Keep the last good model cached |
+| S3 unreachable after start | Predictions continue from memory | - |
+| Bad input | 422 with a clear message | - |
+| Training data breaks the schema | The run stops before training | Alert the owner |
+| Instance dies | Outage | Two containers (stage 1) |
+| Overwritten model file | Previous model is lost | Versioned keys or S3 versioning |
 
-A drift alert starts a review, not an automatic deployment.
+## 9. Security and cost (planned)
 
-## Security, when AWS is rebuilt
-Use GitHub OIDC for the workflow and an instance role for EC2 instead of long-lived
-access keys. A model file is a pickle and can run code, so only load files from a bucket
-that nothing else can write to.
+- GitHub OIDC for the workflow and an instance role for EC2, instead of long-lived keys.
+- Put the API behind HTTPS and authentication; restrict SSH to known addresses.
+- A model file is a pickle and can run code, so only the training job may write to the bucket.
+- The main cost drivers are the always-on instance, load balancer and database, not the
+  model. Check live prices before quoting any figure.
+
+## 10. Build order
+
+1. S3 versioning, OIDC and instance role, when AWS is set up again.
+2. CloudWatch logs and two alarms (errors, latency).
+3. Scheduled nightly scoring and drift report.
+4. Outcome capture from calls, then the [A/B test](ab-test-plan.md).
+5. Model registry, second container, autoscaling.
