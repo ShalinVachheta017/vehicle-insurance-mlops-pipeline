@@ -33,7 +33,7 @@ I tested the model on 95,278 customers. It never saw them during training.
 
 - A simple rule ("no insurance yet, and the car had damage before") reaches only 57% with
   the same number of calls.
-- The top 10% on the list are 3 times more interested than an average customer.
+- Take the first 10% of the list. These customers say "interested" 3 times more often than average.
 
 "Interested" means the customer said yes to a question. It does not mean they bought.
 
