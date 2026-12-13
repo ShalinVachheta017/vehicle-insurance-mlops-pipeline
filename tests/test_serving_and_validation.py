@@ -41,7 +41,9 @@ class ServingTest(unittest.TestCase):
         self.assertNotIn("Gender", MODEL_FEATURES)
 
     def test_home_page_renders(self):
-        self.assertEqual(self.client.get("/").status_code, 200)
+        page = self.client.get("/")
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn("Result:", page.text)
 
     def test_bad_input_is_422(self):
         for bad in ({"Age": "x"}, {"Age": 5}, {"Gender": "?"}, {"Annual_Premium": "nan"},

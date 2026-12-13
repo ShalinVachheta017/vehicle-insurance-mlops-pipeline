@@ -2,10 +2,10 @@
 # Vehicle Insurance Data Pipeline - MLOps Project
 
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/Python-3.8+-green.svg)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/Python-3.10+-green.svg)](https://www.python.org/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-blue.svg)](Dockerfile)
 
-This document provides a comprehensive overview of the **Vehicle-Insurance-DataPipeline-MLops-** project, an end-to-end MLOps solution for building, deploying, and monitoring machine learning models for vehicle insurance prediction.
+This document provides a comprehensive overview of the **Vehicle-Insurance-DataPipeline-MLops-** project, an end-to-end MLOps solution for building, deploying, and monitoring a model that predicts which customers are interested in vehicle insurance.
 
 ---
 
@@ -31,21 +31,17 @@ This document provides a comprehensive overview of the **Vehicle-Insurance-DataP
 ## 🎯 Project Overview
 
 ### Purpose
-The Vehicle Insurance Data Pipeline is a production-ready MLOps framework designed to automate the machine learning lifecycle for predicting vehicle insurance claims. It implements best practices in data engineering, model training, evaluation, and deployment using cloud-native technologies.
+A learning MLOps project that ranks health insurance customers by how likely they are to say they are interested in vehicle insurance, so a sales team can decide whom to call. It does not predict claims, set prices or assess risk.
 
 ### Key Features
-- **Modular Pipeline**: Each stage is independent and testable.
-- **Cloud Integration**: Seamless integration with AWS S3 for storage and deployment.
-- **Data Validation**: Automated schema validation and data quality checks.
-- **Model Versioning**: Version control for models and artifacts.
-- **Scalable Architecture**: Designed for production workloads.
-- **Monitoring**: Comprehensive logging and error handling.
-
-### Use Case
-This project predicts vehicle insurance claim probabilities based on historical data, enabling insurers to assess risk and set premiums more accurately.
+- **Modular Pipeline**: Each stage is its own component.
+- **Cloud Integration**: AWS S3 for the model file.
+- **Data Validation**: Schema, null, category and range checks.
+- **Safe Promotion**: A new model must beat the current one on the same test rows.
+- **Monitoring**: JSON logs and a drift report.
 
 ### Technologies Used
-- **Programming Language**: Python 3.8+
+- **Programming Language**: Python 3.10+
 - **ML Framework**: Scikit-learn, Pandas, NumPy
 - **Cloud Storage**: AWS S3
 - **Database**: MongoDB
@@ -63,7 +59,7 @@ The project follows a layered architecture:
 
 ```
 ┌─────────────────┐
-│   Application   │  (app.py, demo.py)
+│   Application   │  (app.py, scripts/)
 ├─────────────────┤
 │   Pipeline      │  (training_pipeline.py, prediction_pipeline.py)
 ├─────────────────┤
@@ -88,7 +84,7 @@ The project follows a layered architecture:
 ## 📦 Prerequisites & Dependencies
 
 ### System Requirements
-- Python 3.8 or higher
+- Python 3.10 or higher
 - Docker (for containerized deployment)
 - AWS CLI configured with appropriate permissions
 - MongoDB instance (local or cloud)
@@ -98,8 +94,9 @@ See `requirements.txt` for full list. Key packages:
 - `pandas`, `numpy`, `scikit-learn`
 - `boto3` (AWS SDK)
 - `pymongo` (MongoDB driver)
-- `imbalanced-learn` (SMOTEENN)
 - `pyyaml` (Configuration)
+
+`imbalanced-learn` is not a project dependency. Only `scripts/reproduce_leakage.py`, which recreates the old leak, needs it.
 
 ---
 
@@ -123,9 +120,9 @@ See `requirements.txt` for full list. Key packages:
    ```
 
 4. **Configure Environment**
-   - Copy `.env.example` to `.env`
+   - Create a `.env` file (see `docs/setup.md`)
    - Set AWS credentials and MongoDB URI
-   - Update `config/model.yaml` and `config/schema.yaml`
+   - Check `config/schema.yaml`
 
 5. **Run Setup**
    ```bash
@@ -158,10 +155,10 @@ See `requirements.txt` for full list. Key packages:
 | Folder         | Description                                                                                  |
 |----------------|----------------------------------------------------------------------------------------------|
 | **src/**       | Main source code, organized into submodules (see below for details).                         |
-| **config/**    | Configuration files (model.yaml, schema.yaml).                                               |
+| **config/**    | Configuration files (schema.yaml, business.yaml).                                               |
 | **templates/** | HTML templates for FastAPI web interface.                                                    |
 | **static/**    | Static CSS/JS files for web interface.                                                       |
-| **.github/**   | GitHub Actions CI/CD workflows (awes.yaml).                                                  |
+| **.github/**   | GitHub Actions workflows (tests.yaml, aws.yaml).                                                  |
 | **notebook/**  | Jupyter notebooks and data files for experimentation.                                        |
 | **artifact/**  | *(Local only)* Output artifacts from pipeline runs, organized by timestamp.                  |
 | **logs/**      | *(Local only)* Log files generated by the application.                                       |
@@ -186,10 +183,6 @@ See `requirements.txt` for full list. Key packages:
 - **logger/**: Logging utilities.
 - **pipeline/**: Pipeline orchestration (training and prediction).
 - **utils/**: Utility functions (e.g., file I/O, helpers).
-- **test_utilities/**: Development and testing scripts:
-  - `test_aws_connection.py`: Tests AWS connection and credentials.
-  - `check_s3_bucket.py`: Checks S3 bucket status.
-  - `check_s3_versions.py`: Lists S3 object versions.
 
 ---
 
@@ -253,7 +246,7 @@ flowchart TD
 - **Key Steps:**
   - Loads train and test data.
   - Applies transformations (e.g., scaling, encoding, imputation).
-  - Handles class imbalance (e.g., SMOTEENN).
+  - No resampling: class imbalance is handled by tuning the decision threshold.
   - Saves transformed arrays and transformation objects (e.g., pipeline, scaler).
 - **Artifacts Produced:**
   - Transformed train and test arrays
@@ -265,8 +258,8 @@ flowchart TD
 - **Purpose:** Trains a machine learning model using the transformed data.
 - **Key Steps:**
   - Loads transformed data and pipeline.
-  - Trains a classifier (e.g., RandomForest).
-  - Evaluates on validation/test set (accuracy, F1, etc.).
+  - Trains gradient boosting with a threshold tuned by cross-validation.
+  - Evaluates on validation/test set (F1, precision, recall).
   - Saves the trained model and metrics.
 - **Artifacts Produced:**
   - Trained model file
@@ -359,11 +352,7 @@ src/
 │   └── prediction_pipeline.py  # Prediction pipeline
 ├── utils/
 │   └── main_utils.py           # Utility functions
-└── test_utilities/
-    ├── __init__.py             # Package init
-    ├── test_aws_connection.py  # AWS connection testing
-    ├── check_s3_bucket.py      # S3 bucket status check
-    └── check_s3_versions.py    # S3 versioning check
+└── features.py                 # One feature encoding for training and serving
 ```
 
 ---
@@ -379,9 +368,8 @@ python demo.py
 python app.py
 # Access at http://localhost:5000
 
-# Test utilities (from src/test_utilities/)
-python src/test_utilities/test_aws_connection.py
-python src/test_utilities/check_s3_bucket.py
+# Check AWS access
+python test_utilities/test_aws_connection.py
 ```
 
 ### API Usage
@@ -396,9 +384,10 @@ pipeline.run_pipeline()
 
 ## 🧪 Testing
 
-- Unit tests for each component in `tests/` (if available).
-- Integration tests for end-to-end pipeline.
-- Run tests: `python -m pytest`
+```bash
+pip install -r requirements-dev.txt
+python -m unittest discover tests
+```
 
 ---
 
@@ -419,16 +408,7 @@ docker run -p 5000:5000 \
 ```
 
 ### AWS EC2 Deployment (CI/CD)
-This project uses **GitHub Actions** for automated deployment:
-
-1. **CI Job (Continuous Integration)**:
-   - Builds Docker image
-   - Pushes to AWS ECR
-
-2. **CD Job (Continuous Deployment)**:
-   - Runs on self-hosted EC2 runner
-   - Pulls latest image from ECR
-   - Deploys container on port 5000
+The `aws.yaml` workflow is started by hand while the AWS resources are switched off. It runs the tests, pushes an image tagged with the commit SHA to ECR, replaces the container on the EC2 runner and rolls back if `/ready` fails.
 
 **Required GitHub Secrets:**
 - `AWS_ACCESS_KEY_ID`

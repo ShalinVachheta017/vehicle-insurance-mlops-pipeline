@@ -93,7 +93,7 @@ async def index(request: Request):
     """
     Renders the main HTML form page.
     """
-    return templates.TemplateResponse(request, "index.html", {"context": "Rendering"})
+    return templates.TemplateResponse(request, "index.html", {"context": None})
 
 
 def score(record: DataForm, request: Request):
