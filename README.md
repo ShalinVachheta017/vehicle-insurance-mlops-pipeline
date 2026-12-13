@@ -266,6 +266,16 @@ python demo.py
 
 Artifacts will be generated under `artifact/`.
 
+### Run the app without AWS
+
+```bash
+python scripts/evaluate_local.py notebook/data.csv --save artifact/local_model.pkl
+# Windows PowerShell
+$env:LOCAL_MODEL_PATH="artifact/local_model.pkl"; python app.py
+# macOS/Linux
+LOCAL_MODEL_PATH=artifact/local_model.pkl python app.py
+```
+
 ### 5) Run the web app
 
 ```bash
@@ -301,12 +311,10 @@ Then open: `http://localhost:5000`
 
 ## 🔁 CI/CD (GitHub Actions)
 
-This repo includes CI/CD workflows that typically:
-
-1. build a Docker image
-2. authenticate to AWS
-3. push the image to **ECR**
-4. deploy/run on **EC2** (often via a self-hosted runner)
+* `tests.yaml` runs the tests on every push and pull request, with no cloud access.
+* `aws.yaml` is started by hand while the AWS resources are switched off. It runs the
+  tests, builds an image tagged with the commit SHA, pushes it to **ECR**, replaces the
+  container on **EC2**, and rolls back to the previous image if `/health` fails.
 
 ### Required GitHub Secrets (typical)
 
@@ -315,6 +323,7 @@ This repo includes CI/CD workflows that typically:
 * `AWS_DEFAULT_REGION`
 * `ECR_REPO` (ECR repository URI/name)
 * `MONGODB_URL`
+* `TRAIN_TOKEN` (optional; training stays disabled without it)
 
 ---
 
@@ -336,7 +345,7 @@ High-level steps:
 
 3. **Deploy**
 
-   * push a commit → GitHub Actions builds & deploys
+   * Actions tab → **Deploy to EC2** → **Run workflow**
    * access app at: `http://<EC2_PUBLIC_IP>:5000`
 
 ---
@@ -366,7 +375,6 @@ python -m unittest discover tests
 * Add **model monitoring** (drift + performance logging)
 * Add **experiment tracking** (e.g., MLflow)
 * Add **data/versioning** (e.g., DVC) and reproducible dataset snapshots
-* Make the deployment job depend on the tests, and tag images with the commit SHA
 * Add **structured model registry** versioning in S3 (tags/metadata)
 
 ---

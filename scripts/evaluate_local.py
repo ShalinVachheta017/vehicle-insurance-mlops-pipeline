@@ -25,6 +25,8 @@ if str(ROOT_DIR) not in sys.path:
 from src.components.model_trainer import build_model
 from src.constants import RANDOM_STATE, TARGET_COLUMN
 from src.entity.config_entity import ModelTrainerConfig
+from src.entity.estimator import MyModel
+from src.utils.main_utils import save_object
 from src.features import build_preprocessor, encode_features
 
 
@@ -33,7 +35,7 @@ def top_share(y_true, scores, share=0.10):
     return y_true.iloc[(-scores).argsort()[: int(len(scores) * share)]].mean()
 
 
-def evaluate(data_path: Path) -> None:
+def evaluate(data_path: Path, save_path: str = None) -> None:
     dataframe = pd.read_csv(data_path)
     if TARGET_COLUMN not in dataframe.columns:
         raise ValueError(f"Dataset is missing target column {TARGET_COLUMN!r}.")
@@ -51,6 +53,9 @@ def evaluate(data_path: Path) -> None:
     x_test = preprocessor.transform(encode_features(x_test_df))
 
     model = build_model().fit(x_train, y_train)
+    if save_path:
+        save_object(save_path, MyModel(preprocessing_object=preprocessor, trained_model_object=model))
+        print(f"Model saved to {save_path}")
     baseline = make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000)).fit(x_train, y_train)
 
     predictions = model.predict(x_test)
@@ -107,5 +112,6 @@ def evaluate(data_path: Path) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data_path", type=Path, help="Path to the original CSV.")
+    parser.add_argument("--save", help="Also write the trained model here, for LOCAL_MODEL_PATH.")
     args = parser.parse_args()
-    evaluate(args.data_path)
+    evaluate(args.data_path, args.save)
