@@ -20,6 +20,8 @@ The project prepares information, trains and checks a model, then makes predicti
 
 An end-to-end **MLOps project** that demonstrates a modular learning pipeline for **vehicle insurance response prediction** — from data ingestion (MongoDB) to training/evaluation, model versioning (S3), and deployment (Docker + GitHub Actions + AWS EC2).
 
+> Recruiter-friendly goal: if you skim only this README, you should still understand **what the project does**, **how it’s built**, and **how to run it**.
+
 ---
 
 ## 🔎 What’s inside (high level)
@@ -27,8 +29,8 @@ An end-to-end **MLOps project** that demonstrates a modular learning pipeline fo
 - **Modular pipeline**: ingestion → validation → transformation → training → evaluation → pusher  
 - **Config-driven** with YAML schema checks
 - **Artifact & model management** (local `artifact/` + cloud S3)
-- **Production deployment** using **Docker**, **AWS ECR/EC2**, and **GitHub Actions**
-- **Web app** for predictions + training trigger endpoint
+- **Example deployment** using **Docker**, **AWS ECR/EC2**, and **GitHub Actions**
+- **Web app** for predictions, plus a token-protected training endpoint
 
 ---
 
@@ -39,7 +41,8 @@ An end-to-end **MLOps project** that demonstrates a modular learning pipeline fo
 
 - [Documentation Files](#-documentation-files)
 - [Pipeline Stages](#-pipeline-stages)
-- [Quickstart (Local)](#-quickstart-local)
+- [Cloud-free local model evaluation](#cloud-free-local-model-evaluation)
+- [Cloud-backed quickstart](#cloud-backed-quickstart)
 - [Docker](#-docker)
 - [CI/CD (GitHub Actions)](#-cicd-github-actions)
 - [Deployment (AWS ECR + EC2)](#-deployment-aws-ecr--ec2)
@@ -58,14 +61,6 @@ If you want the detailed build-notes / step-by-step project journey:
 - `project_flow.txt` / `workflow.txt` — detailed end-to-end setup checklist
 
 ## 🏗️ Architecture
-
-### MLOps Tech Stack Overview
-
-![MLOps Tech Stack](docs/mlops-tech-stack.png)
-
-### Project Repository Structure
-
-![Project Anatomy](docs/project-anatomy.png)
 
 ### Data + model flow
 
@@ -91,7 +86,7 @@ flowchart LR
 ## 🧰 Tech stack
 
 * **Language**: Python (3.10+ recommended)
-* **ML**: scikit-learn, pandas, NumPy (classic tabular ML pipeline)
+* **ML**: scikit-learn (gradient boosting), pandas, NumPy
 * **Storage**: MongoDB Atlas (dataset), AWS S3 (model registry/artifacts)
 * **Serving**: Python web app + HTML templates (see `templates/`, `static/`)
 * **DevOps/MLOps**: Docker, GitHub Actions, AWS ECR, AWS EC2 (self-hosted runner)
@@ -110,7 +105,7 @@ flowchart LR
 * `notebook/` — EDA + data upload notebooks
 * `templates/`, `static/` — UI assets
 * `.github/workflows/` — CI/CD pipelines
-* `src/test_utilities/` — quick scripts for infra sanity checks
+* `test_utilities/` — quick scripts for infrastructure sanity checks
 
 ### Source code (`src/`)
 
@@ -119,7 +114,7 @@ Typical layout:
 ```
 src/
   components/          # pipeline steps (ingest, validate, transform, train, eval, push)
-  pipeline/            # training + prediction pipelines orchestration
+  pipeline/             # training + prediction orchestration
   configuration/       # MongoDB connection, settings
   data_access/         # data fetch/read layer
   cloud_storage/       # S3 model/artifact handling
@@ -143,33 +138,90 @@ src/
    Feature engineering + preprocessing; save transformer (`preprocessing.pkl`).
 
 4. **Model Training**
-   Train a scikit-learn model; save model (`model.pkl`) + training metadata.
+   Train gradient boosting with a tuned decision threshold; save model (`model.pkl`) + training metadata.
 
 5. **Model Evaluation**
-   Compare against “best model” (local or S3). Persist metrics and decision.
+   Score the new model and the current S3 model on the same test rows. Accept only
+   an F1 gain above 0.02; any error while loading the current model stops the run.
 
 6. **Model Pusher**
-   If performance improves, push model + artifacts to **AWS S3** as the new best version.
+   If performance improves, push the trained model to **AWS S3** as the new best version.
 
 7. **Serving**
    The web app loads the latest model and provides:
 
    * prediction UI/API
-   * optional `/training` route to trigger training
+   * `POST /train` to run training. It is disabled unless `TRAIN_TOKEN` is set, and
+     needs that value in the `X-Train-Token` header. The deployment workflow does
+     not set it.
 
 ---
 
-## � Model Performance
+## Cloud-free local model evaluation
 
-| Metric | Score |
-|--------|-------|
-| **F1 / Precision / Recall** | Withheld pending leakage-free reevaluation; earlier reported scores should not be used as validated model results. |
-| **Training Data** | 762,218 records |
-| **Algorithm** | RandomForestClassifier |
+You can train and evaluate a model locally without MongoDB, AWS credentials, or
+an S3 bucket. The repository includes `notebook/data.csv`. This standalone
+evaluation does not run the MongoDB-to-S3 pipeline, publish a model, or start
+the web application.
+
+From the repository root, create an environment and install dependencies:
+
+```bash
+python -m venv .venv
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+# macOS/Linux
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+
+# Train and evaluate using the included CSV
+python scripts/evaluate_local.py notebook/data.csv
+```
+
+The script uses a reproducible 75/25 stratified split (`random_state=42`), fits
+preprocessing and the model on the training rows, and scores the untouched test
+rows. The pipeline also uses this test split for its minimum F1 and for comparing
+models, so repeated tuning against it would bias the score. Compare candidates
+with cross-validation on the training rows instead:
+
+```bash
+python scripts/compare_models.py
+```
+
+### Results
+
+Offline estimates on 95,278 untouched test rows. `Response = 1` means the customer
+said they are interested, not that they bought.
+
+| ROC AUC | Average precision | Recall | Precision | F1 |
+|---|---|---|---|---|
+| 0.858 | 0.369 | 0.762 | 0.329 | 0.459 |
+
+At the same call budget (28% of customers) the model finds about 75% of interested
+customers, against 57% for a simple rule. Its top 10% are 3.25 times more likely to be
+interested than average.
+
+**Limitations:** results differ strongly by age (very few customers aged 25 or under, or
+over 65, are contacted); the model predicts interest, not whether a call changes it; the
+data is one static snapshot.
+
+Comparisons, design reasons, group results and why earlier scores above 0.9 were wrong:
+[docs/model-comparison.md](docs/model-comparison.md). Data analysis:
+[notebook/exp-notebook-2.0.ipynb](notebook/exp-notebook-2.0.ipynb).
+
+To rank a list of customers with a trained model:
+
+```bash
+python scripts/score_customers.py customers.csv path/to/model.pkl > ranked.csv
+```
 
 ---
 
-## �🚀 Quickstart (Local)
+## Cloud-backed quickstart
+
+The following steps run the cloud-backed training pipeline and serving app.
+Unlike the local evaluation above, they require a MongoDB dataset and AWS S3
+access for model evaluation/storage.
 
 ### 1) Clone + install
 
@@ -198,7 +250,9 @@ AWS_SECRET_ACCESS_KEY="..."
 AWS_DEFAULT_REGION="us-east-1"
 ```
 
-> Tip: If you only want to run locally without S3, you can skip AWS vars (model will remain local).
+This configuration is for `demo.py`, `POST /train`, and prediction through the
+cloud-backed model store. For local training/evaluation without cloud access,
+use the previous section instead.
 
 ### 3) Push / verify data in MongoDB (one-time)
 
@@ -211,6 +265,16 @@ python demo.py
 ```
 
 Artifacts will be generated under `artifact/`.
+
+### Run the app without AWS
+
+```bash
+python scripts/evaluate_local.py notebook/data.csv --save artifact/local_model.pkl
+# Windows PowerShell
+$env:LOCAL_MODEL_PATH="artifact/local_model.pkl"; python app.py
+# macOS/Linux
+LOCAL_MODEL_PATH=artifact/local_model.pkl python app.py
+```
 
 ### 5) Run the web app
 
@@ -247,12 +311,10 @@ Then open: `http://localhost:5000`
 
 ## 🔁 CI/CD (GitHub Actions)
 
-This repo includes CI/CD workflows that typically:
-
-1. build a Docker image
-2. authenticate to AWS
-3. push the image to **ECR**
-4. deploy/run on **EC2** (often via a self-hosted runner)
+* `tests.yaml` runs the tests on every push and pull request, with no cloud access.
+* `aws.yaml` is started by hand while the AWS resources are switched off. It runs the
+  tests, builds an image tagged with the commit SHA, pushes it to **ECR**, replaces the
+  container on **EC2**, and rolls back to the previous image if `/health` fails.
 
 ### Required GitHub Secrets (typical)
 
@@ -260,6 +322,8 @@ This repo includes CI/CD workflows that typically:
 * `AWS_SECRET_ACCESS_KEY`
 * `AWS_DEFAULT_REGION`
 * `ECR_REPO` (ECR repository URI/name)
+* `MONGODB_URL`
+* `TRAIN_TOKEN` (optional; training stays disabled without it)
 
 ---
 
@@ -281,21 +345,28 @@ High-level steps:
 
 3. **Deploy**
 
-   * push a commit → GitHub Actions builds & deploys
+   * Actions tab → **Deploy to EC2** → **Run workflow**
    * access app at: `http://<EC2_PUBLIC_IP>:5000`
 
 ---
 
 ## 🧪 Testing utilities
 
-From `src/test_utilities/`:
+From the repository root:
 
 ```bash
-python src/test_utilities/test_aws_connection.py
-python src/test_utilities/check_s3_bucket.py
+python test_utilities/test_aws_connection.py
+python test_utilities/check_s3_bucket.py
 ```
 
 Use these to quickly verify AWS connectivity and bucket access.
+
+The unit tests need no cloud access:
+
+```bash
+pip install httpx
+python -m unittest discover tests
+```
 
 ---
 
@@ -304,7 +375,6 @@ Use these to quickly verify AWS connectivity and bucket access.
 * Add **model monitoring** (drift + performance logging)
 * Add **experiment tracking** (e.g., MLflow)
 * Add **data/versioning** (e.g., DVC) and reproducible dataset snapshots
-* Add **unit tests** for pipeline components + CI test job
 * Add **structured model registry** versioning in S3 (tags/metadata)
 
 ---

@@ -4,18 +4,24 @@ Handles orchestration of the pipeline and serves as the primary script to run th
 """
 
 import os
+import secrets
+import subprocess
+import sys
+import threading
 import traceback
-from typing import Optional
+from typing import Literal
 
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pandas import DataFrame
+from pydantic import BaseModel, ConfigDict, Field
 from uvicorn import run as app_run
 
-from src.pipline.prediction_pipeline import VehicleData, VehicleDataClassifier
-from src.pipline.training_pipeline import TrainPipeline
+from src.features import encode_features
+from src.pipeline.prediction_pipeline import get_estimator, predict, predict_proba
+from src.request_logging import RequestLoggingMiddleware
 
 # -----------------------------
 # App + Config
@@ -36,14 +42,9 @@ app.mount(
 )
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 
-# CORS
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# No CORS middleware: the form is served from this origin, and browsers block
+# other origins by default.
+app.add_middleware(RequestLoggingMiddleware)
 
 # -----------------------------
 # Health check
@@ -56,44 +57,23 @@ def health():
 # -----------------------------
 # Form parser
 # -----------------------------
-class DataForm:
+class DataForm(BaseModel):
     """
-    Handles and converts incoming form data to correct numeric types.
+    Validated prediction input, in the same raw form as the training data.
     """
 
-    def __init__(self, request: Request):
-        self.request: Request = request
-        self.Gender: Optional[int] = None
-        self.Age: Optional[int] = None
-        self.Driving_License: Optional[int] = None
-        self.Region_Code: Optional[float] = None
-        self.Previously_Insured: Optional[int] = None
-        self.Annual_Premium: Optional[float] = None
-        self.Policy_Sales_Channel: Optional[float] = None
-        self.Vintage: Optional[int] = None
-        self.Vehicle_Age_lt_1_Year: Optional[int] = None
-        self.Vehicle_Age_gt_2_Years: Optional[int] = None
-        self.Vehicle_Damage_Yes: Optional[int] = None
+    model_config = ConfigDict(allow_inf_nan=False)
 
-    async def get_vehicle_data(self):
-        """
-        Fetch form values and convert to correct numeric types.
-        NOTE: form.get() returns strings -> conversion avoids ML pipeline errors.
-        """
-        form = await self.request.form()
-
-        # Convert safely (raise clear error if missing / wrong)
-        self.Gender = int(form.get("Gender"))
-        self.Age = int(form.get("Age"))
-        self.Driving_License = int(form.get("Driving_License"))
-        self.Region_Code = float(form.get("Region_Code"))
-        self.Previously_Insured = int(form.get("Previously_Insured"))
-        self.Annual_Premium = float(form.get("Annual_Premium"))
-        self.Policy_Sales_Channel = float(form.get("Policy_Sales_Channel"))
-        self.Vintage = int(form.get("Vintage"))
-        self.Vehicle_Age_lt_1_Year = int(form.get("Vehicle_Age_lt_1_Year"))
-        self.Vehicle_Age_gt_2_Years = int(form.get("Vehicle_Age_gt_2_Years"))
-        self.Vehicle_Damage_Yes = int(form.get("Vehicle_Damage_Yes"))
+    Gender: Literal["Female", "Male"]
+    Age: int = Field(ge=18, le=100)
+    Driving_License: int = Field(ge=0, le=1)
+    Region_Code: float = Field(ge=0, le=100)
+    Previously_Insured: int = Field(ge=0, le=1)
+    Annual_Premium: float = Field(gt=0)
+    Policy_Sales_Channel: float = Field(ge=0, le=500)
+    Vintage: int = Field(ge=0)
+    Vehicle_Age: Literal["< 1 Year", "1-2 Year", "> 2 Years"]
+    Vehicle_Damage: Literal["Yes", "No"]
 
 
 # -----------------------------
@@ -104,24 +84,35 @@ async def index(request: Request):
     """
     Renders the main HTML form page.
     """
-    return templates.TemplateResponse(
-        "index.html",
-        {"request": request, "context": "Rendering"},
-    )
+    return templates.TemplateResponse(request, "index.html", {"context": "Rendering"})
 
 
-@app.get("/train")
-async def trainRouteClient():
+_training_lock = threading.Lock()
+
+
+@app.post("/train")
+def train(request: Request):
     """
-    Trigger model training pipeline.
+    Run the training pipeline. Disabled unless TRAIN_TOKEN is set.
+
+    A plain `def` runs in a worker thread, so predictions keep being served.
     """
+    token = os.getenv("TRAIN_TOKEN")
+    if not token:
+        return JSONResponse({"status": False, "error": "Training is disabled"}, status_code=404)
+    if not secrets.compare_digest(request.headers.get("X-Train-Token", "").encode(), token.encode()):
+        return JSONResponse({"status": False, "error": "Invalid training token"}, status_code=401)
+    if not _training_lock.acquire(blocking=False):
+        return JSONResponse({"status": False, "error": "Training is already running"}, status_code=409)
     try:
-        train_pipeline = TrainPipeline()
-        train_pipeline.run_pipeline()
+        # A separate process gives each run its own artifact folder and memory.
+        subprocess.run([sys.executable, "-m", "src.pipeline.training_pipeline"], cwd=BASE_DIR, check=True)
+        get_estimator.cache_clear()
         return Response("Training successful!!!")
-    except Exception as e:
-        traceback.print_exc()
-        return Response(f"Error Occurred! {e}", status_code=500)
+    except subprocess.CalledProcessError:
+        return JSONResponse({"status": False, "error": "Training failed, see server logs"}, status_code=500)
+    finally:
+        _training_lock.release()
 
 
 @app.post("/")
@@ -130,41 +121,24 @@ async def predictRouteClient(request: Request):
     Receive form data and return prediction on same page.
     """
     try:
-        form = DataForm(request)
-        await form.get_vehicle_data()
+        form = DataForm(**await request.form())
+    except ValueError:
+        return JSONResponse({"status": False, "error": "Invalid prediction form data"}, status_code=422)
 
-        vehicle_data = VehicleData(
-            Gender=form.Gender,
-            Age=form.Age,
-            Driving_License=form.Driving_License,
-            Region_Code=form.Region_Code,
-            Previously_Insured=form.Previously_Insured,
-            Annual_Premium=form.Annual_Premium,
-            Policy_Sales_Channel=form.Policy_Sales_Channel,
-            Vintage=form.Vintage,
-            Vehicle_Age_lt_1_Year=form.Vehicle_Age_lt_1_Year,
-            Vehicle_Age_gt_2_Years=form.Vehicle_Age_gt_2_Years,
-            Vehicle_Damage_Yes=form.Vehicle_Damage_Yes,
-        )
+    try:
+        features = encode_features(DataFrame([form.model_dump()]))
+        value = predict(features)[0]
+        probability = predict_proba(features)[0]
 
-        # DataFrame for model
-        vehicle_df = vehicle_data.get_vehicle_input_data_frame()
+        label = "Response-Yes" if int(value) == 1 else "Response-No"
+        status = f"{label} (probability of interest {probability:.0%})"
 
-        # Predictor
-        model_predictor = VehicleDataClassifier()
-        value = model_predictor.predict(dataframe=vehicle_df)[0]
+        return templates.TemplateResponse(request, "index.html", {"context": status})
 
-        status = "Response-Yes" if int(value) == 1 else "Response-No"
-
-        return templates.TemplateResponse(
-            "index.html",
-            {"request": request, "context": status},
-        )
-
-    except Exception as e:
+    except Exception:
         # Full traceback in docker logs
         traceback.print_exc()
-        return {"status": False, "error": str(e)}
+        return JSONResponse({"status": False, "error": "Prediction failed"}, status_code=500)
 
 
 # -----------------------------

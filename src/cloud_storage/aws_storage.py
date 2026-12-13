@@ -42,8 +42,8 @@ class SimpleStorageService:
         """
         try:
             bucket = self.get_bucket(bucket_name)
-            file_objects = [file_object for file_object in bucket.objects.filter(Prefix=s3_key)]
-            return len(file_objects) > 0
+            # Prefix also matches e.g. model.pkl.bak, so compare the full key.
+            return any(obj.key == s3_key for obj in bucket.objects.filter(Prefix=s3_key))
         except Exception as e:
             raise MyException(e, sys)
 

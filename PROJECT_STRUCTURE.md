@@ -184,7 +184,7 @@ See `requirements.txt` for full list. Key packages:
 - **entity/**: Entity definitions for configuration and artifacts.
 - **exception/**: Custom exception classes.
 - **logger/**: Logging utilities.
-- **pipline/**: Pipeline orchestration (training and prediction).
+- **pipeline/**: Pipeline orchestration (training and prediction).
 - **utils/**: Utility functions (e.g., file I/O, helpers).
 - **test_utilities/**: Development and testing scripts:
   - `test_aws_connection.py`: Tests AWS connection and credentials.
@@ -354,7 +354,7 @@ src/
 │   └── __init__.py             # Custom exceptions
 ├── logger/
 │   └── __init__.py             # Logging setup
-├── pipline/
+├── pipeline/
 │   ├── training_pipeline.py    # Training orchestration
 │   └── prediction_pipeline.py  # Prediction pipeline
 ├── utils/
@@ -386,7 +386,7 @@ python src/test_utilities/check_s3_bucket.py
 
 ### API Usage
 ```python
-from src.pipline.training_pipeline import TrainPipeline
+from src.pipeline.training_pipeline import TrainPipeline
 
 pipeline = TrainPipeline()
 pipeline.run_pipeline()

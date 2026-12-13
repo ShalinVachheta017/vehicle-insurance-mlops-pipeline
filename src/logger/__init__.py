@@ -21,7 +21,7 @@ Usage:
 import logging
 import os
 from logging.handlers import RotatingFileHandler
-from from_root import from_root
+from pathlib import Path
 from datetime import datetime
 
 # Constants for log configuration
@@ -31,7 +31,7 @@ MAX_LOG_SIZE = 5 * 1024 * 1024  # 5 MB - Maximum size of each log file before ro
 BACKUP_COUNT = 3  # Number of backup log files to keep (rotates when max size reached)
 
 # Construct log file path
-log_dir_path = os.path.join(from_root(), LOG_DIR)  # Full path to logs directory
+log_dir_path = os.path.join(Path(__file__).resolve().parents[2], LOG_DIR)  # Full path to logs directory
 os.makedirs(log_dir_path, exist_ok=True)  # Create logs directory if it doesn't exist
 log_file_path = os.path.join(log_dir_path, LOG_FILE)  # Full path to log file
 
