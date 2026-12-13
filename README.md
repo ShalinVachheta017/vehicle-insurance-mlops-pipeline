@@ -53,7 +53,7 @@ All results below come from the test group.
 "Interested" means the customer said yes to a question. It does not mean they bought.
 
 **The model is only a little better than a simple one.** A basic model (logistic regression)
-gets ROC AUC 0.84, and my model gets 0.86. Most of the information is in two facts: does the
+gets ROC AUC 0.84 to 0.85 (it depends on how the data is prepared), and my model gets 0.86. Most of the information is in two facts: does the
 customer already have insurance, and was the car damaged before. So the main value of this
 project is honest testing and a clear call list, not a complex model.
 
