@@ -1,11 +1,36 @@
-artifact
-venv
-env
+# Local environment and secrets
+.env
+.env.*
+.venv
+venv/
+env/
+.git/
+.github/
 .gitignore
-logs
+
+# Generated and local state
+artifact/
+build/
+dist/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.pytest_cache/
+logs/
+
+# Source and documentation not needed by the image
+notebook/
+Project Documentation/
+docs/
+test_utilities/
+scripts/
+tests/
 template.py
 demo.py
 README.md
 LICENSE
-src.egg.-info
-notebook
+PROJECT_STRUCTURE.md
+INTERVIEW_PREP.md
+Improvement or Correction December 2026.md
+*.md

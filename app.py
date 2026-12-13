@@ -9,13 +9,14 @@ from typing import Optional
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from uvicorn import run as app_run
 
 from src.pipline.prediction_pipeline import VehicleData, VehicleDataClassifier
 from src.pipline.training_pipeline import TrainPipeline
+from src.request_logging import RequestLoggingMiddleware
 
 # -----------------------------
 # App + Config
@@ -44,6 +45,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(RequestLoggingMiddleware)
 
 # -----------------------------
 # Health check
@@ -129,10 +131,13 @@ async def predictRouteClient(request: Request):
     """
     Receive form data and return prediction on same page.
     """
+    form = DataForm(request)
     try:
-        form = DataForm(request)
         await form.get_vehicle_data()
+    except (TypeError, ValueError):
+        return JSONResponse({"status": False, "error": "Invalid prediction form data"}, status_code=422)
 
+    try:
         vehicle_data = VehicleData(
             Gender=form.Gender,
             Age=form.Age,
@@ -161,10 +166,10 @@ async def predictRouteClient(request: Request):
             {"request": request, "context": status},
         )
 
-    except Exception as e:
+    except Exception:
         # Full traceback in docker logs
         traceback.print_exc()
-        return {"status": False, "error": str(e)}
+        return JSONResponse({"status": False, "error": "Prediction failed"}, status_code=500)
 
 
 # -----------------------------

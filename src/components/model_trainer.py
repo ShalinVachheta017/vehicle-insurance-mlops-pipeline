@@ -94,10 +94,13 @@ class ModelTrainer:
             preprocessing_obj = load_object(file_path=self.data_transformation_artifact.transformed_object_file_path)
             logging.info("Preprocessing obj loaded.")
 
-            # Check if the model's accuracy meets the expected threshold
-            if accuracy_score(train_arr[:, -1], trained_model.predict(train_arr[:, :-1])) < self.model_trainer_config.expected_accuracy:
-                logging.info("No model found with score above the base score")
-                raise Exception("No model found with score above the base score")
+            # Gate the model on the untouched held-out test set, not resampled training data.
+            test_accuracy = accuracy_score(
+                test_arr[:, -1], trained_model.predict(test_arr[:, :-1])
+            )
+            if test_accuracy < self.model_trainer_config.expected_accuracy:
+                logging.info("Model did not meet the held-out accuracy threshold")
+                raise Exception("Model did not meet the held-out accuracy threshold")
 
             # Save the final model object that includes both preprocessing and the trained model
             logging.info("Saving new model as performace is better than previous one.")

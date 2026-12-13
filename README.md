@@ -7,7 +7,7 @@
 [![AWS](https://img.shields.io/badge/AWS-S3%20%7C%20ECR%20%7C%20EC2-orange.svg)](#-deployment-aws-ecr--ec2)
 [![CI/CD](https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-black.svg)](#-cicd-github-actions)
 
-An end-to-end **MLOps project** that builds a production-ready pipeline for **vehicle insurance response prediction** — from data ingestion (MongoDB) to training/evaluation, model versioning (S3), and deployment (Docker + GitHub Actions + AWS EC2).
+An end-to-end **MLOps learning project** for **vehicle insurance response prediction** — covering data ingestion (MongoDB), model training and evaluation, S3 model storage, and an example Docker/GitHub Actions/AWS EC2 deployment.
 
 > Recruiter-friendly goal: if you skim only this README, you should still understand **what the project does**, **how it’s built**, and **how to run it**.
 
@@ -18,7 +18,7 @@ An end-to-end **MLOps project** that builds a production-ready pipeline for **ve
 - **Modular pipeline**: ingestion → validation → transformation → training → evaluation → pusher  
 - **Config-driven** with YAML schema checks
 - **Artifact & model management** (local `artifact/` + cloud S3)
-- **Production deployment** using **Docker**, **AWS ECR/EC2**, and **GitHub Actions**
+- **Example deployment** using **Docker**, **AWS ECR/EC2**, and **GitHub Actions**
 - **Web app** for predictions + training trigger endpoint
 
 ---
@@ -30,7 +30,8 @@ An end-to-end **MLOps project** that builds a production-ready pipeline for **ve
 
 - [Documentation Files](#-documentation-files)
 - [Pipeline Stages](#-pipeline-stages)
-- [Quickstart (Local)](#-quickstart-local)
+- [Cloud-free local model evaluation](#cloud-free-local-model-evaluation)
+- [Cloud-backed quickstart](#cloud-backed-quickstart)
 - [Docker](#-docker)
 - [CI/CD (GitHub Actions)](#-cicd-github-actions)
 - [Deployment (AWS ECR + EC2)](#-deployment-aws-ecr--ec2)
@@ -101,7 +102,7 @@ flowchart LR
 * `notebook/` — EDA + data upload notebooks
 * `templates/`, `static/` — UI assets
 * `.github/workflows/` — CI/CD pipelines
-* `src/test_utilities/` — quick scripts for infra sanity checks
+* `test_utilities/` — quick scripts for infrastructure sanity checks
 
 ### Source code (`src/`)
 
@@ -110,7 +111,7 @@ Typical layout:
 ```
 src/
   components/          # pipeline steps (ingest, validate, transform, train, eval, push)
-  pipeline/            # training + prediction pipelines orchestration
+  pipline/             # training + prediction orchestration (directory name as currently used)
   configuration/       # MongoDB connection, settings
   data_access/         # data fetch/read layer
   cloud_storage/       # S3 model/artifact handling
@@ -137,32 +138,63 @@ src/
    Train a scikit-learn model; save model (`model.pkl`) + training metadata.
 
 5. **Model Evaluation**
-   Compare against “best model” (local or S3). Persist metrics and decision.
+   Compare against the current S3 model. Persist metrics and the decision.
 
 6. **Model Pusher**
-   If performance improves, push model + artifacts to **AWS S3** as the new best version.
+   If performance improves, push the trained model to **AWS S3** as the new best version.
 
 7. **Serving**
    The web app loads the latest model and provides:
 
    * prediction UI/API
-   * optional `/training` route to trigger training
+   * `GET /train` route to trigger training
 
 ---
 
-## � Model Performance
+## Cloud-free local model evaluation
 
-| Metric | Score |
-|--------|-------|
-| **F1 Score** | 91.8% |
-| **Precision** | 86.3% |
-| **Recall** | 98.3% |
-| **Training Data** | 762,218 records |
-| **Algorithm** | RandomForestClassifier |
+You can train and evaluate a model locally without MongoDB, AWS credentials, or
+an S3 bucket. The repository includes `notebook/data.csv`. This standalone
+evaluation does not run the MongoDB-to-S3 pipeline, publish a model, or start
+the web application.
+
+From the repository root, create an environment and install dependencies:
+
+```bash
+python -m venv .venv
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+# macOS/Linux
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+
+# Train and evaluate using the included CSV
+python scripts/evaluate_local.py notebook/data.csv
+```
+
+The script uses a reproducible 75/25 stratified split (`random_state=42`),
+fits preprocessing on the training partition, applies SMOTEENN to that
+partition only, and evaluates against the original, untouched test rows. It
+prints accuracy, the confusion matrix, per-class precision/recall/F1, average
+precision, and ROC AUC. Treat these as offline hold-out estimates, not evidence
+of live production performance. The pipeline also uses this hold-out partition
+for its accuracy threshold and incumbent-model comparison, so repeated tuning
+against it can bias the reported score; use a separate validation set for
+repeated model selection and reserve a final test set for the last evaluation.
+
+The current full pipeline follows the same train-only resampling rule. Earlier
+reported metrics were produced when the test set was also resampled, so those
+scores were not valid estimates on the natural test distribution and have
+been removed. Model acceptance in the pipeline now checks accuracy on the
+untouched test partition.
 
 ---
 
-## �🚀 Quickstart (Local)
+## Cloud-backed quickstart
+
+The following steps run the cloud-backed training pipeline and serving app.
+Unlike the local evaluation above, they require a MongoDB dataset and AWS S3
+access for model evaluation/storage.
 
 ### 1) Clone + install
 
@@ -191,7 +223,9 @@ AWS_SECRET_ACCESS_KEY="..."
 AWS_DEFAULT_REGION="us-east-1"
 ```
 
-> Tip: If you only want to run locally without S3, you can skip AWS vars (model will remain local).
+This configuration is for `demo.py`, `/train`, and prediction through the
+cloud-backed model store. For local training/evaluation without cloud access,
+use the previous section instead.
 
 ### 3) Push / verify data in MongoDB (one-time)
 
@@ -253,6 +287,7 @@ This repo includes CI/CD workflows that typically:
 * `AWS_SECRET_ACCESS_KEY`
 * `AWS_DEFAULT_REGION`
 * `ECR_REPO` (ECR repository URI/name)
+* `MONGODB_URL`
 
 ---
 
@@ -281,11 +316,11 @@ High-level steps:
 
 ## 🧪 Testing utilities
 
-From `src/test_utilities/`:
+From the repository root:
 
 ```bash
-python src/test_utilities/test_aws_connection.py
-python src/test_utilities/check_s3_bucket.py
+python test_utilities/test_aws_connection.py
+python test_utilities/check_s3_bucket.py
 ```
 
 Use these to quickly verify AWS connectivity and bucket access.
