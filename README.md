@@ -6,17 +6,27 @@
 [![Docker](https://img.shields.io/badge/Docker-tested%20in%20CI-blue.svg)](Dockerfile)
 [![AWS](https://img.shields.io/badge/AWS-S3%20%7C%20ECR%20%7C%20EC2-orange.svg)](#running-on-aws)
 
+**Shalin Vachheta** · ML / MLOps engineer · Siegen, Germany · available from January 2027  
+[LinkedIn](https://www.linkedin.com/in/shalin-vachheta/) · [Portfolio](https://shalinvachheta017.github.io/ShalinV_Portfolio/) ([Deutsch](https://shalinvachheta017.github.io/ShalinV_Portfolio/de/))
+
 An insurance company has 381,000 health insurance customers. It wants to sell them car
 insurance too. But only 12 out of 100 are interested.
 
 My model sorts all customers, from most likely to least likely. **If the sales team calls
 only the first 28 out of 100, they reach about 75% of the interested customers.**
 
+**Why it matters:** a company cannot call everyone. A good list means fewer wasted calls.
+
 **Tools:** Python, scikit-learn, FastAPI, MongoDB, Docker, GitHub Actions, AWS (S3, ECR, EC2).
 
 [![Short video: the project in 30 seconds](docs/video/overview-30s.gif)](docs/video/overview-30s.mp4)
 
 *The project in 30 seconds. A [2 minute video](#2-minute-video) is at the end.*
+
+## Data
+
+[Health Insurance Cross Sell Prediction](https://www.kaggle.com/datasets/anmolkumar/health-insurance-cross-sell-prediction)
+by Anmol Kumar on Kaggle, licence GPL 2 (as shown by Kaggle). It has 381,109 customers.
 
 ## Results
 
@@ -42,6 +52,11 @@ All results below come from the test group.
 
 "Interested" means the customer said yes to a question. It does not mean they bought.
 
+**The model is only a little better than a simple one.** A basic model (logistic regression)
+gets ROC AUC 0.84, and my model gets 0.86. Most of the information is in two facts: does the
+customer already have insurance, and was the car damaged before. So the main value of this
+project is honest testing and a clear call list, not a complex model.
+
 ## How it works
 
 ```mermaid
@@ -59,6 +74,11 @@ flowchart LR
 3. A new model is used only if it is better than the old one.
 4. The web app answers for one customer: yes or no, and how likely (for example 43%).
 5. A script makes a sorted call list for all customers.
+
+**The limit for "yes".** The model gives a number, for example 0.30. The app says "yes" above
+a limit. The program finds this limit inside the training data: each time, one part of the
+training data is kept aside, and the limit is checked on that part (cross-validation). The
+test group is never used for this.
 
 ## A mistake I found and fixed
 
@@ -87,7 +107,7 @@ use accuracy.
 | Give interested customers more weight | Not better. Not used. |
 | Make extra interested customers (SMOTEENN) | A little worse. Not used. |
 | Make artificial data | Not better. Not used. |
-| **Use real data and change the limit for "yes"** | **Used** |
+| **Use real data and choose a better limit for "yes"** | **Used** |
 
 More details: [model comparison](docs/model-comparison.md).
 
@@ -116,10 +136,11 @@ More details: [model comparison](docs/model-comparison.md).
 GitHub Actions packs the app with Docker. It saves the package in Amazon ECR and runs it on
 an Amazon EC2 server. The model is stored in Amazon S3.
 
-**Today AWS is switched off.** An older version ran there, as these pictures show. The new
-release steps have not run on AWS yet.
+**Today AWS is switched off.** The pictures below are from an **older version** (January
+2026). They show the old form and the old release steps. The new release steps have not run
+on AWS yet.
 
-| Release on GitHub | App running on the AWS server |
+| Release on GitHub (older version) | App on the AWS server (older version) |
 |---|---|
 | ![GitHub Actions release](docs/deployment/github-actions-deploy.png) | <img src="docs/deployment/app-on-ec2.png" alt="App on the AWS server" width="260"> |
 
@@ -164,6 +185,11 @@ Then open `http://localhost:5000` in your browser. For the database and AWS, see
 
 [![Video: the full project in 2 minutes](docs/video/technical-2min.gif)](docs/video/technical-2min.mp4)
 
+## Contact
+
+**Shalin Vachheta**, ML / MLOps engineer, Siegen, Germany. Available from January 2027.
+[LinkedIn](https://www.linkedin.com/in/shalin-vachheta/) · [Portfolio](https://shalinvachheta017.github.io/ShalinV_Portfolio/) ([Deutsch](https://shalinvachheta017.github.io/ShalinV_Portfolio/de/))
+
 ## License
 
-MIT, see [LICENSE](LICENSE).
+The code is MIT, see [LICENSE](LICENSE). The data has its own licence, see [Data](#data).
