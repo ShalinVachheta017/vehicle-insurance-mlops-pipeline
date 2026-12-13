@@ -19,7 +19,7 @@ An end-to-end **MLOps learning project** for **vehicle insurance response predic
 - **Config-driven** with YAML schema checks
 - **Artifact & model management** (local `artifact/` + cloud S3)
 - **Example deployment** using **Docker**, **AWS ECR/EC2**, and **GitHub Actions**
-- **Web app** for predictions + training trigger endpoint
+- **Web app** for predictions, plus a token-protected training endpoint
 
 ---
 
@@ -83,7 +83,7 @@ flowchart LR
 ## 🧰 Tech stack
 
 * **Language**: Python (3.10+ recommended)
-* **ML**: scikit-learn, pandas, NumPy (classic tabular ML pipeline)
+* **ML**: scikit-learn (gradient boosting), pandas, NumPy
 * **Storage**: MongoDB Atlas (dataset), AWS S3 (model registry/artifacts)
 * **Serving**: Python web app + HTML templates (see `templates/`, `static/`)
 * **DevOps/MLOps**: Docker, GitHub Actions, AWS ECR, AWS EC2 (self-hosted runner)
@@ -111,7 +111,7 @@ Typical layout:
 ```
 src/
   components/          # pipeline steps (ingest, validate, transform, train, eval, push)
-  pipline/             # training + prediction orchestration (directory name as currently used)
+  pipeline/             # training + prediction orchestration
   configuration/       # MongoDB connection, settings
   data_access/         # data fetch/read layer
   cloud_storage/       # S3 model/artifact handling
@@ -135,10 +135,11 @@ src/
    Feature engineering + preprocessing; save transformer (`preprocessing.pkl`).
 
 4. **Model Training**
-   Train a scikit-learn model; save model (`model.pkl`) + training metadata.
+   Train gradient boosting with a tuned decision threshold; save model (`model.pkl`) + training metadata.
 
 5. **Model Evaluation**
-   Compare against the current S3 model. Persist metrics and the decision.
+   Score the new model and the current S3 model on the same test rows. Accept only
+   an F1 gain above 0.02; any error while loading the current model stops the run.
 
 6. **Model Pusher**
    If performance improves, push the trained model to **AWS S3** as the new best version.
@@ -147,7 +148,9 @@ src/
    The web app loads the latest model and provides:
 
    * prediction UI/API
-   * `GET /train` route to trigger training
+   * `POST /train` to run training. It is disabled unless `TRAIN_TOKEN` is set, and
+     needs that value in the `X-Train-Token` header. The deployment workflow does
+     not set it.
 
 ---
 
@@ -172,21 +175,34 @@ python -m pip install -r requirements.txt
 python scripts/evaluate_local.py notebook/data.csv
 ```
 
-The script uses a reproducible 75/25 stratified split (`random_state=42`),
-fits preprocessing on the training partition, applies SMOTEENN to that
-partition only, and evaluates against the original, untouched test rows. It
-prints accuracy, the confusion matrix, per-class precision/recall/F1, average
-precision, and ROC AUC. Treat these as offline hold-out estimates, not evidence
-of live production performance. The pipeline also uses this hold-out partition
-for its minimum F1 threshold and incumbent-model comparison, so repeated tuning
-against it can bias the reported score; use a separate validation set for
-repeated model selection and reserve a final test set for the last evaluation.
+The script uses a reproducible 75/25 stratified split (`random_state=42`), fits
+preprocessing and the model on the training rows, and scores the untouched test
+rows. The pipeline also uses this test split for its minimum F1 and for comparing
+models, so repeated tuning against it would bias the score. Compare candidates
+with cross-validation on the training rows instead:
 
-The current full pipeline follows the same train-only resampling rule. Earlier
-reported metrics were produced when the test set was also resampled, so those
-scores were not valid estimates on the natural test distribution and have
-been removed. Model acceptance in the pipeline now checks accuracy on the
-untouched test partition.
+```bash
+python scripts/compare_models.py
+```
+
+### Results
+
+Offline estimates on 95,278 test rows of `notebook/data.csv`, of which 12.3%
+responded. They are not evidence of production performance.
+
+| Model | F1 | Precision | Recall | Average precision | ROC AUC | Precision in top 10% |
+|---|---|---|---|---|---|---|
+| Gradient boosting, tuned threshold (current) | 0.459 | 0.328 | 0.763 | 0.370 | 0.858 | 0.398 |
+| Random forest with SMOTEENN (previous) | 0.426 | 0.276 | 0.932 | 0.350 | 0.850 | not measured |
+| Logistic regression (baseline) | | | | 0.323 | 0.838 | 0.355 |
+| Random outreach | | | | 0.123 | 0.500 | 0.123 |
+
+Contacting the top 10% ranked by the model finds responders at 3.25 times the
+random rate. The current model trades recall for precision; lower the threshold
+if missing an interested customer costs more than an extra contact.
+
+Earlier reported metrics were produced when the test set was also resampled, so
+they were not valid and have been removed.
 
 ---
 
@@ -223,7 +239,7 @@ AWS_SECRET_ACCESS_KEY="..."
 AWS_DEFAULT_REGION="us-east-1"
 ```
 
-This configuration is for `demo.py`, `/train`, and prediction through the
+This configuration is for `demo.py`, `POST /train`, and prediction through the
 cloud-backed model store. For local training/evaluation without cloud access,
 use the previous section instead.
 
@@ -325,6 +341,13 @@ python test_utilities/check_s3_bucket.py
 
 Use these to quickly verify AWS connectivity and bucket access.
 
+The unit tests need no cloud access:
+
+```bash
+pip install httpx
+python -m unittest discover tests
+```
+
 ---
 
 ## 🛣️ Roadmap
@@ -332,7 +355,7 @@ Use these to quickly verify AWS connectivity and bucket access.
 * Add **model monitoring** (drift + performance logging)
 * Add **experiment tracking** (e.g., MLflow)
 * Add **data/versioning** (e.g., DVC) and reproducible dataset snapshots
-* Add **unit tests** for pipeline components + CI test job
+* Make the deployment job depend on the tests, and tag images with the commit SHA
 * Add **structured model registry** versioning in S3 (tags/metadata)
 
 ---

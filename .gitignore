@@ -239,3 +239,6 @@ Project Vehicle Insurance Data Pipeline.docx
 firstproj_accessKeys.csv
 
 Project documentation/
+
+# trained models are not stored in git
+*.pkl

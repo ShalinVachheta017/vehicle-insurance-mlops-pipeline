@@ -147,3 +147,7 @@ class TrainPipeline:
             
         except Exception as e:
             raise MyException(e, sys)
+
+
+if __name__ == "__main__":
+    TrainPipeline().run_pipeline()

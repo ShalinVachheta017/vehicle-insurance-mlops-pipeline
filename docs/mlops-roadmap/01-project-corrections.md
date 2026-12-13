@@ -8,6 +8,9 @@ Start here. The portfolio goal is to show how an engineer takes a customer-respo
 4. [Low-level design and implementation sequence](04-low-level-design.md)
 5. [Operations, verification, and release checklist](05-operations.md)
 
+> Status, December 2026: most code items below are now done. The text describes the
+> earlier code. Current results are in the [README](../../README.md).
+
 ## Current baseline
 
 The notebooks explore the insurance dataset and populate MongoDB. The six-stage Python pipeline ingests records, validates columns, transforms features, trains a Random Forest, evaluates it against an S3 incumbent, and uploads accepted candidates. FastAPI serves predictions through an HTML form. GitHub Actions builds a Docker image in ECR and replaces the container on EC2. Request logging already records route, duration, status, and request ID. Full live deployment and end-to-end telemetry remain unverified. [Pipeline](../../src/pipline/training_pipeline.py) · [API](../../app.py) · [Request logger](../../src/request_logging.py)
