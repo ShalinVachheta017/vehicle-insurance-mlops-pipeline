@@ -9,6 +9,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
     average_precision_score,
+    brier_score_loss,
     classification_report,
     confusion_matrix,
     f1_score,
@@ -102,6 +103,29 @@ def evaluate(data_path: Path) -> None:
             f"top-10% precision {top:.4f}, lift {top / base_rate:.2f}"
         )
     print(f"Random outreach precision: {base_rate:.4f}")
+
+    # Are the probabilities usable as probabilities? Lower Brier is better.
+    print(f"Brier score: {brier_score_loss(y_test, probabilities):.4f} "
+          f"(always predicting the base rate: {base_rate * (1 - base_rate):.4f})")
+
+    groups = pd.DataFrame({
+        "Gender": x_test_df["Gender"].to_numpy(),
+        "Age band": pd.cut(x_test_df["Age"], [0, 25, 35, 50, 65, 200],
+                           labels=["<=25", "26-35", "36-50", "51-65", ">65"]).to_numpy(),
+        "interested": y_test.to_numpy(),
+        "contacted": predictions,
+    })
+    for column in ("Gender", "Age band"):
+        print(f"\nBy {column}:")
+        print(pd.DataFrame({
+            name: {
+                "customers": len(rows),
+                "interest rate": rows.interested.mean(),
+                "contacted": rows.contacted.mean(),
+                "interested found": rows.contacted[rows.interested == 1].mean(),
+            }
+            for name, rows in groups.groupby(column, observed=True)
+        }).T.round(3))
 
 
 if __name__ == "__main__":
