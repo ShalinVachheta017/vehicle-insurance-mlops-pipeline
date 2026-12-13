@@ -22,3 +22,7 @@ def get_estimator() -> Proj1Estimator:
 
 def predict(dataframe: DataFrame):
     return get_estimator().predict(dataframe)
+
+
+def predict_proba(dataframe: DataFrame):
+    return get_estimator().predict_proba(dataframe)

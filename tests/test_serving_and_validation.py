@@ -7,28 +7,37 @@ from fastapi.testclient import TestClient
 
 import app as service
 from src.components.data_validation import DataValidation
+from src.features import FEATURES, MODEL_FEATURES, build_preprocessor, encode_features
 
-FORM = {"Gender": 1, "Age": 40, "Driving_License": 1, "Region_Code": 28, "Previously_Insured": 0,
+FORM = {"Gender": "Male", "Age": 40, "Driving_License": 1, "Region_Code": 28, "Previously_Insured": 0,
         "Annual_Premium": 30000, "Policy_Sales_Channel": 26, "Vintage": 100,
-        "Vehicle_Age_lt_1_Year": 0, "Vehicle_Age_gt_2_Years": 0, "Vehicle_Damage_Yes": 1}
+        "Vehicle_Age": "1-2 Year", "Vehicle_Damage": "Yes"}
 
 
 class ServingTest(unittest.TestCase):
     client = TestClient(service.app)
 
-    def test_valid_form_reaches_model_in_training_column_order(self):
-        with patch.object(service, "predict", return_value=[1]) as predict:
+    def test_form_is_encoded_in_saved_model_column_order(self):
+        with patch.object(service, "predict", return_value=[1]) as predict, \
+                patch.object(service, "predict_proba", return_value=[0.42]):
             response = self.client.post("/", data=FORM)
         self.assertEqual(response.status_code, 200)
-        self.assertIn("Response-Yes", response.text)
-        self.assertEqual(list(predict.call_args.args[0].columns), list(FORM))
+        self.assertIn("Response-Yes (probability of interest 42%)", response.text)
+        sent = predict.call_args.args[0]
+        self.assertEqual(list(sent.columns), FEATURES)
+        self.assertEqual(sent.iloc[0][["Gender", "Vehicle_Damage_Yes", "Vehicle_Age_lt_1_Year"]].tolist(), [1, 1, 0])
+
+    def test_new_model_ignores_unused_columns(self):
+        rows = encode_features(pd.read_csv("notebook/data.csv", nrows=5))
+        self.assertEqual(build_preprocessor().fit_transform(rows).shape, (5, len(MODEL_FEATURES)))
+        self.assertNotIn("Gender", MODEL_FEATURES)
 
     def test_home_page_renders(self):
         self.assertEqual(self.client.get("/").status_code, 200)
 
     def test_bad_input_is_422(self):
-        for bad in ({"Age": "x"}, {"Age": 5}, {"Gender": 3}, {"Annual_Premium": "nan"},
-                    {"Vehicle_Age_lt_1_Year": 1, "Vehicle_Age_gt_2_Years": 1}):
+        for bad in ({"Age": "x"}, {"Age": 5}, {"Gender": "?"}, {"Annual_Premium": "nan"},
+                    {"Vehicle_Age": "old"}):
             with self.subTest(bad):
                 self.assertEqual(self.client.post("/", data={**FORM, **bad}).status_code, 422)
 

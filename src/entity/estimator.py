@@ -51,6 +51,11 @@ class MyModel:
             raise MyException(e, sys) from e
 
 
+    def predict_proba(self, dataframe: pd.DataFrame):
+        """Probability of interest for each row, for ranking customers."""
+        transformed = self.preprocessing_object.transform(dataframe)
+        return self.trained_model_object.predict_proba(transformed)[:, 1]
+
     def __repr__(self):
         return f"{type(self.trained_model_object).__name__}()"
 

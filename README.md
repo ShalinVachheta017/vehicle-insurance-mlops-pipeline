@@ -190,74 +190,30 @@ python scripts/compare_models.py
 
 ### Results
 
-Offline estimates on 95,278 test rows of `notebook/data.csv`, of which 12.3%
-responded. They are not evidence of production performance.
+Offline estimates on 95,278 untouched test rows. `Response = 1` means the customer
+said they are interested, not that they bought.
 
-| Model | F1 | Precision | Recall | Average precision | ROC AUC | Precision in top 10% |
-|---|---|---|---|---|---|---|
-| Gradient boosting, tuned threshold (current) | 0.459 | 0.328 | 0.763 | 0.370 | 0.858 | 0.398 |
-| Random forest with SMOTEENN (previous) | 0.426 | 0.276 | 0.932 | 0.350 | 0.850 | not measured |
-| Logistic regression (baseline) | | | | 0.323 | 0.838 | 0.355 |
-| Random outreach | | | | 0.123 | 0.500 | 0.123 |
-
-"Interested" means `Response = 1`: the customer said they are interested, not
-that they bought. Contacting the top 10% ranked by the model finds interested
-customers at 3.25 times the random rate. Using the tuned threshold, it finds 76%
-of them while contacting 28% of all customers.
-
-## Why the earlier scores were higher
-
-Earlier versions reported F1 above 0.9. That was a measurement error. SMOTEENN
-was applied to the test set as well as the training set, which adds synthetic
-positive rows until about half the test set is positive, and removes rows that
-are hard to classify. Run `python scripts/reproduce_leakage.py`:
-
-| Setup | Interested in test data | F1 | Precision | Recall |
+| ROC AUC | Average precision | Recall | Precision | F1 |
 |---|---|---|---|---|
-| Old model, resampled test (the old claim) | 52.6% | 0.933 | 0.885 | 0.986 |
-| Old model, real test | 12.3% | 0.425 | 0.276 | 0.932 |
-| Current model, real test | 12.3% | 0.459 | 0.328 | 0.763 |
-| Current model, resampled test (misleading) | 52.6% | 0.871 | 0.932 | 0.818 |
-| Resample everything, then split (also wrong) | 51.9% | 0.932 | 0.884 | 0.986 |
+| 0.858 | 0.369 | 0.762 | 0.329 | 0.459 |
 
-The same old model falls from 0.933 to 0.425 when it meets real data. The test
-set has to look like the customers the model will score, who are 12% interested.
+At the same call budget (28% of customers) the model finds about 75% of interested
+customers, against 57% for a simple rule. Its top 10% are 3.25 times more likely to be
+interested than average.
 
-- imbalanced-learn, the library that provides SMOTE, lists resampling before the
-  split as a [common pitfall](https://imbalanced-learn.org/stable/common_pitfalls.html),
-  notes that resampling the train and test partitions is equivalent, and says the
-  model should be tested on the natural imbalanced dataset.
-- scikit-learn: ["Test data should never be used to make choices about the model"](https://scikit-learn.org/stable/common_pitfalls.html)
-  and preprocessing is fitted on training data only.
+**Limitations:** results differ strongly by age (very few customers aged 25 or under, or
+over 65, are contacted); the model predicts interest, not whether a call changes it; the
+data is one static snapshot.
 
-## Design decisions
+Comparisons, design reasons, group results and why earlier scores above 0.9 were wrong:
+[docs/model-comparison.md](docs/model-comparison.md). Data analysis:
+[notebook/exp-notebook-2.0.ipynb](notebook/exp-notebook-2.0.ipynb).
 
-| Decision | Why |
-|---|---|
-| No resampling | Probabilities stay close to observed rates (Brier 0.087 against 0.108 for the base rate). |
-| Threshold tuned by cross-validation | With 12% positives, the default 0.5 answers "no" for almost everyone. scikit-learn warns [not to tune the threshold on the data that trained the classifier](https://scikit-learn.org/stable/modules/classification_threshold.html). |
-| Judge by average precision, ROC AUC, recall and lift, not accuracy | Always answering "no" scores 88% accuracy and finds nobody. |
-| Gradient boosting | Best cross-validated average precision (0.372 against 0.353 for the previous forest with SMOTEENN). XGBoost, LightGBM and CatBoost were about equal, so no extra dependency. |
-| Original 11 features | Interactions, frequency counts, group aggregates, bins and target encoding did not improve cross-validation. |
-| Promotion fails closed | A new model is compared on the same rows and needs a gain above 0.02; an error never counts as "no current model". |
+To rank a list of customers with a trained model:
 
-## Limitations
-
-- **Age and gender are model inputs, and results differ by group.** On the test
-  rows the model contacts 1.5% of customers aged 25 or under and 2.5% of those
-  over 65, finding 11% and 9% of the interested ones. It contacts 23% of women
-  and 33% of men. A real insurer would need a legal and fairness review first.
-- It predicts who says they are interested, not who is persuaded by a call.
-- The data is one static snapshot, so there is no test on a later time period.
-- The cloud pipeline has not been verified end to end after these changes.
-
-## Scaling and monitoring (planned, not built)
-
-- Run two or more stateless API containers behind a load balancer, and run
-  training as a separate scheduled job.
-- Watch latency, errors, input drift (PSI) and the share of predicted "yes".
-  Recheck quality when real outcomes arrive. A drift alert starts a review, not
-  an automatic deployment.
+```bash
+python scripts/score_customers.py customers.csv path/to/model.pkl > ranked.csv
+```
 
 ---
 

@@ -71,3 +71,8 @@ button:hover {
 .result h2 {
     color: #007bff;
 }
+select {
+    width: 100%;
+    padding: 8px;
+    margin-bottom: 12px;
+}

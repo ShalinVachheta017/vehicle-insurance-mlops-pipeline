@@ -16,9 +16,9 @@ from sklearn.preprocessing import MinMaxScaler, StandardScaler
 ROOT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT_DIR))
 
-from scripts.evaluate_local import prepare_features
 from src.components.model_trainer import build_model
 from src.constants import RANDOM_STATE
+from src.features import build_preprocessor, encode_features
 
 
 def scaler():
@@ -45,7 +45,7 @@ def show(name, model, x, y):
 
 def main() -> None:
     data = pd.read_csv(ROOT_DIR / "notebook" / "data.csv")
-    x, y = prepare_features(data), data.Response.to_numpy()
+    x, y = encode_features(data), data.Response.to_numpy()
     x_train, x_test, y_train, y_test = train_test_split(
         x, y, test_size=0.25, random_state=RANDOM_STATE, stratify=y)
     scale = scaler()
@@ -53,11 +53,13 @@ def main() -> None:
     resampled_test = resample(test, y_test)
 
     old = old_forest().fit(*resample(train, y_train))
-    new = build_model().fit(train, y_train)
+    keep = build_preprocessor()
+    new_train, new_test = keep.fit_transform(x_train), keep.transform(x_test)
+    new = build_model().fit(new_train, y_train)
     show("Old model, resampled test (the old claim)", old, *resampled_test)
     show("Old model, real test", old, test, y_test)
-    show("Current model, real test", new, test, y_test)
-    show("Current model, resampled test (misleading)", new, *resampled_test)
+    show("Current model, real test", new, new_test, y_test)
+    show("Current model, resampled test (misleading)", new, *resample(new_test, y_test))
 
     all_x, all_y = resample(scaler().fit_transform(x), y)
     a, b, c, d = train_test_split(all_x, all_y, test_size=0.25, random_state=RANDOM_STATE, stratify=all_y)

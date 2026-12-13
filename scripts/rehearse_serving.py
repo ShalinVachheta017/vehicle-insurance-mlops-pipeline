@@ -18,7 +18,7 @@ def generate(count, seed, scenario):
         vehicle_age = rng.randrange(3)
         premium = rng.randint(15000, 75000)
         row = {
-            "Gender": rng.randrange(2),
+            "Gender": rng.choice(["Female", "Male"]),
             "Age": rng.randint(20, 80),
             "Driving_License": 1,
             "Region_Code": rng.randrange(53),
@@ -26,9 +26,8 @@ def generate(count, seed, scenario):
             "Annual_Premium": premium * (2 if scenario == "drift" else 1),
             "Policy_Sales_Channel": rng.choice([26, 124, 152]),
             "Vintage": rng.randint(10, 299),
-            "Vehicle_Age_lt_1_Year": int(vehicle_age == 0),
-            "Vehicle_Age_gt_2_Years": int(vehicle_age == 2),
-            "Vehicle_Damage_Yes": rng.randrange(2),
+            "Vehicle_Age": ["< 1 Year", "1-2 Year", "> 2 Years"][vehicle_age],
+            "Vehicle_Damage": rng.choice(["Yes", "No"]),
         }
         if scenario == "invalid" and index % 10 == 0:
             row["Age"] = "invalid"

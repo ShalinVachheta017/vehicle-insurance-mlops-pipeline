@@ -9,16 +9,18 @@ import subprocess
 import sys
 import threading
 import traceback
+from typing import Literal
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pandas import DataFrame
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 from uvicorn import run as app_run
 
-from src.pipeline.prediction_pipeline import get_estimator, predict
+from src.features import encode_features
+from src.pipeline.prediction_pipeline import get_estimator, predict, predict_proba
 from src.request_logging import RequestLoggingMiddleware
 
 # -----------------------------
@@ -57,12 +59,12 @@ def health():
 # -----------------------------
 class DataForm(BaseModel):
     """
-    Validated prediction input. Field order is the model's feature order.
+    Validated prediction input, in the same raw form as the training data.
     """
 
     model_config = ConfigDict(allow_inf_nan=False)
 
-    Gender: int = Field(ge=0, le=1)
+    Gender: Literal["Female", "Male"]
     Age: int = Field(ge=18, le=100)
     Driving_License: int = Field(ge=0, le=1)
     Region_Code: float = Field(ge=0, le=100)
@@ -70,15 +72,8 @@ class DataForm(BaseModel):
     Annual_Premium: float = Field(gt=0)
     Policy_Sales_Channel: float = Field(ge=0, le=500)
     Vintage: int = Field(ge=0)
-    Vehicle_Age_lt_1_Year: int = Field(ge=0, le=1)
-    Vehicle_Age_gt_2_Years: int = Field(ge=0, le=1)
-    Vehicle_Damage_Yes: int = Field(ge=0, le=1)
-
-    @model_validator(mode="after")
-    def one_vehicle_age(self):
-        if self.Vehicle_Age_lt_1_Year and self.Vehicle_Age_gt_2_Years:
-            raise ValueError("Vehicle age cannot be both under 1 year and over 2 years")
-        return self
+    Vehicle_Age: Literal["< 1 Year", "1-2 Year", "> 2 Years"]
+    Vehicle_Damage: Literal["Yes", "No"]
 
 
 # -----------------------------
@@ -131,9 +126,12 @@ async def predictRouteClient(request: Request):
         return JSONResponse({"status": False, "error": "Invalid prediction form data"}, status_code=422)
 
     try:
-        value = predict(DataFrame([form.model_dump()]))[0]
+        features = encode_features(DataFrame([form.model_dump()]))
+        value = predict(features)[0]
+        probability = predict_proba(features)[0]
 
-        status = "Response-Yes" if int(value) == 1 else "Response-No"
+        label = "Response-Yes" if int(value) == 1 else "Response-No"
+        status = f"{label} (probability of interest {probability:.0%})"
 
         return templates.TemplateResponse(request, "index.html", {"context": status})
 

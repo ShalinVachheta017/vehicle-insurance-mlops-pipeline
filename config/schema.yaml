@@ -33,15 +33,6 @@ categorical_columns:
 
 drop_columns: _id
 
-# for data transformation
-num_features:
-  - Age
-  - Vintage
-
-
-mm_columns:
-  - Annual_Premium
-
 # value checks (data validation); no column may contain nulls
 allowed_values:
   Gender: [Female, Male]
