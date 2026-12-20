@@ -39,6 +39,10 @@ Fix the sample size and end date in advance and do not stop early on a good-look
 number. Check the group sizes match the planned split. Report the result even if the
 model loses.
 
+## Tool
+`scripts/ab_test.py` works out the group size, assigns customers to the groups and reads the
+results. It has only been used on simulated sales.
+
 ## Later: uplift modelling
 With called and not-called outcomes from this test, a model can target customers whose
 answer a call is likely to change.

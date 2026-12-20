@@ -114,7 +114,9 @@ MODEL_TRAINER_PARAMS: dict = {
 # -----------------------------------------------------------------------------
 # 9) Model evaluation + model registry constants
 # -----------------------------------------------------------------------------
-MODEL_EVALUATION_CHANGED_THRESHOLD_SCORE: float = 0.02
+# A new model must beat the current one in average precision (how well it sorts customers)
+# by more than this, even at the low end of the 95% range.
+MODEL_EVALUATION_MINIMUM_GAIN: float = 0.0
 
 # S3 bucket + key where you push/load models (model registry)
 # S3 bucket names are global: set MODEL_BUCKET_NAME if this one is taken.

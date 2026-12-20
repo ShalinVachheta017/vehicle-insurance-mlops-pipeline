@@ -5,6 +5,7 @@ import pandas as pd
 from fastapi.testclient import TestClient
 
 import app as service
+from src.components.data_ingestion import in_test_set
 from src.components.data_validation import DataValidation
 from src.features import FEATURES, MODEL_FEATURES, build_preprocessor, encode_features
 
@@ -66,6 +67,27 @@ class ServingTest(unittest.TestCase):
 
     def test_training_is_not_exposed_by_the_web_app(self):
         self.assertIn(self.client.post("/train").status_code, (404, 405))
+
+
+class LoginTest(unittest.TestCase):
+    def test_password_protects_everything_but_health(self):
+        client = TestClient(service.app)
+        with patch.dict("os.environ", {"APP_PASSWORD": "secret-1"}):
+            self.assertEqual(client.get("/").status_code, 401)
+            self.assertEqual(client.post("/predict", json=FORM).status_code, 401)
+            self.assertEqual(client.post("/", data=FORM, auth=("agent", "wrong")).status_code, 401)
+            self.assertEqual(client.get("/", auth=("agent", "secret-1")).status_code, 200)
+            self.assertEqual(client.get("/health").status_code, 200)
+
+
+class SplitTest(unittest.TestCase):
+    def test_customers_keep_their_side_when_data_grows(self):
+        data = pd.read_csv("notebook/data.csv", nrows=20000)
+        before = in_test_set(data.head(5000), 0.25)
+        shuffled = data.sample(frac=1, random_state=1).astype({"Age": float})
+        after = in_test_set(shuffled, 0.25).sort_index()
+        self.assertTrue((before == after.head(5000)).all())
+        self.assertAlmostEqual(after.mean(), 0.25, delta=0.02)
 
 
 class ValidationTest(unittest.TestCase):

@@ -6,11 +6,13 @@ Handles orchestration of the pipeline and serves as the primary script to run th
 import json
 import logging
 import os
+import secrets
 import traceback
 from typing import Literal
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pandas import DataFrame
@@ -43,6 +45,22 @@ templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 # No CORS middleware: the form is served from this origin, and browsers block
 # other origins by default.
 app.add_middleware(RequestLoggingMiddleware)
+
+# -----------------------------
+# Login
+# -----------------------------
+def login(credentials: HTTPBasicCredentials | None = Depends(HTTPBasic(auto_error=False))):
+    """Ask for a password (plain ASCII) when APP_PASSWORD is set. Use HTTPS, or it travels unprotected."""
+    password = os.getenv("APP_PASSWORD")
+    if not password:
+        return  # local use
+    user = os.getenv("APP_USER", "agent")
+    given = credentials or HTTPBasicCredentials(username="", password="")
+    user_ok = secrets.compare_digest(given.username.encode(), user.encode())
+    password_ok = secrets.compare_digest(given.password.encode(), password.encode())
+    if not (user_ok and password_ok):
+        raise HTTPException(401, "Login needed", headers={"WWW-Authenticate": "Basic"})
+
 
 # -----------------------------
 # Health check
@@ -88,7 +106,7 @@ class DataForm(BaseModel):
 # -----------------------------
 # Routes
 # -----------------------------
-@app.get("/", tags=["authentication"])
+@app.get("/", dependencies=[Depends(login)])
 async def index(request: Request):
     """
     Renders the main HTML form page.
@@ -110,7 +128,7 @@ def score(record: DataForm, request: Request):
     return interested, probability, version
 
 
-@app.post("/predict")
+@app.post("/predict", dependencies=[Depends(login)])
 def predict_json(record: DataForm, request: Request):
     """JSON in, JSON out. Invalid input gets a 422 from the DataForm schema."""
     try:
@@ -126,7 +144,7 @@ def predict_json(record: DataForm, request: Request):
     }
 
 
-@app.post("/")
+@app.post("/", dependencies=[Depends(login)])
 async def predictRouteClient(request: Request):
     """
     Receive form data and return prediction on same page.

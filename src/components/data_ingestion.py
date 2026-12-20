@@ -5,13 +5,26 @@ import os
 import sys
 
 from pandas import DataFrame
-from sklearn.model_selection import train_test_split
+import pandas as pd
 
 from src.entity.config_entity import DataIngestionConfig
 from src.entity.artifact_entity import DataIngestionArtifact
+from src.constants import TARGET_COLUMN
 from src.exception import MyException
 from src.logger import logging
 from src.data_access.proj1_data import Proj1Data
+
+def in_test_set(dataframe: DataFrame, share: float) -> pd.Series:
+    """Decide train or test from the customer's own values, not from chance.
+
+    The same customer lands on the same side in every run, also after new rows are
+    added, so the production model is never scored on rows it was trained on.
+    """
+    values = dataframe.drop(columns=["_id", "id", TARGET_COLUMN], errors="ignore").sort_index(axis=1)
+    numbers = values.select_dtypes("number").columns
+    values = values.astype({name: float for name in numbers})  # 28 and 28.0 are the same customer
+    return pd.util.hash_pandas_object(values, index=False) % 10_000 < share * 10_000
+
 
 class DataIngestion:
     def __init__(self,data_ingestion_config:DataIngestionConfig=DataIngestionConfig()):
@@ -59,13 +72,9 @@ class DataIngestion:
         logging.info("Entered split_data_as_train_test method of Data_Ingestion class")
 
         try:
-            train_set, test_set = train_test_split(
-                dataframe,
-                test_size=self.data_ingestion_config.train_test_split_ratio,
-                random_state=self.data_ingestion_config.random_state,
-                stratify=dataframe["Response"],
-            )
-            logging.info("Performed fixed, stratified train-test split on the dataframe")
+            is_test = in_test_set(dataframe, self.data_ingestion_config.train_test_split_ratio)
+            train_set, test_set = dataframe[~is_test], dataframe[is_test]
+            logging.info("Performed fixed train-test split on the dataframe")
             logging.info(
                 "Exited split_data_as_train_test method of Data_Ingestion class"
             )
