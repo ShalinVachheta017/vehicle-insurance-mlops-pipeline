@@ -3,13 +3,14 @@ Performs model evaluation for the Vehicle Insurance Data Pipeline MLops project.
 """
 from src.entity.config_entity import ModelEvaluationConfig
 from src.entity.artifact_entity import ModelTrainerArtifact, DataIngestionArtifact, ModelEvaluationArtifact
-from sklearn.metrics import f1_score
+from sklearn.metrics import average_precision_score
 from src.exception import MyException
-from src.constants import TARGET_COLUMN
+from src.constants import RANDOM_STATE, TARGET_COLUMN
 from src.logger import logging
 from src.utils.main_utils import load_object
 from src.features import encode_features
 import sys
+import numpy as np
 import pandas as pd
 from typing import Optional
 from src.entity.s3_estimator import Proj1Estimator
@@ -17,10 +18,26 @@ from dataclasses import dataclass
 
 @dataclass
 class EvaluateModelResponse:
-    trained_model_f1_score: float
-    best_model_f1_score: float
+    trained_model_score: float
+    best_model_score: Optional[float]
     is_model_accepted: bool
     difference: float
+    lowest_likely_gain: Optional[float] = None
+
+
+def lowest_likely_gain(y, new, current, rounds: int = 200) -> float:
+    """Low end of the 95% range of the gain in average precision.
+
+    Both models are scored on the same resampled customers, so luck in the test set
+    affects both and mostly cancels out.
+    """
+    y, new, current = np.asarray(y), np.asarray(new), np.asarray(current)
+    rng = np.random.default_rng(RANDOM_STATE)
+    gains = []
+    for _ in range(rounds):
+        rows = rng.integers(0, len(y), len(y))
+        gains.append(average_precision_score(y[rows], new[rows]) - average_precision_score(y[rows], current[rows]))
+    return float(np.percentile(gains, 2.5))
 
 
 class ModelEvaluation:
@@ -73,24 +90,28 @@ class ModelEvaluation:
 
             # Both models are scored here, by the same code, on the same test rows.
             trained_model = load_object(file_path=self.model_trainer_artifact.trained_model_file_path)
-            trained_model_f1_score = f1_score(y, trained_model.predict(x))
+            new_scores = trained_model.predict_proba(x)
+            trained_model_score = average_precision_score(y, new_scores)
 
             # A failure to look up, load or run the production model raises:
             # only a confirmed missing object counts as a first deployment.
             best_model = self.get_best_model()
             if best_model is None:
-                best_model_f1_score = None
-                difference = trained_model_f1_score
+                best_model_score = gain = None
+                difference = trained_model_score
                 is_model_accepted = True
             else:
-                best_model_f1_score = f1_score(y, best_model.predict(x))
-                difference = trained_model_f1_score - best_model_f1_score
-                is_model_accepted = difference > self.model_eval_config.changed_threshold_score
+                current_scores = best_model.predict_proba(x)
+                best_model_score = average_precision_score(y, current_scores)
+                difference = trained_model_score - best_model_score
+                gain = lowest_likely_gain(y, new_scores, current_scores)
+                is_model_accepted = gain > self.model_eval_config.minimum_gain
 
-            result = EvaluateModelResponse(trained_model_f1_score=trained_model_f1_score,
-                                           best_model_f1_score=best_model_f1_score,
+            result = EvaluateModelResponse(trained_model_score=trained_model_score,
+                                           best_model_score=best_model_score,
                                            is_model_accepted=is_model_accepted,
-                                           difference=difference
+                                           difference=difference,
+                                           lowest_likely_gain=gain
                                            )
             logging.info(f"Result: {result}")
             return result

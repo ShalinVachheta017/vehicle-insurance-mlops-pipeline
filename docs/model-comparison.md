@@ -46,6 +46,26 @@ XGBoost, LightGBM and CatBoost were also tried and reached about the same scores
 extra dependency was added. Best F1 picks the threshold on the scored fold, so it is an
 upper bound.
 
+## Hyperparameter tuning
+
+`python scripts/tune_model.py`: 40 settings, one training part (60%), one validation part
+(15%), and the test part (25%) scored once at the end.
+
+| Test, 95,278 rows | Average precision | ROC AUC | F1 |
+|---|---|---|---|
+| Current settings | 0.3701 | 0.8583 | 0.459 |
+| Best of 40 settings | 0.3702 | 0.8582 | 0.459 |
+
+The gain is 0.0002 with a 95% range of -0.0012 to 0.0017, so the settings were not changed.
+Learning rates from 0.01 to 0.1 reach the same lowest validation loss (0.2645); a lower rate
+only needs more trees.
+
+For the age groups that are rarely called, giving their interested customers 3 times the
+weight found 10% fewer interested customers in total, and one model per age group scored
+lower (0.372 against 0.376 on validation). Inside the youngest group the model already
+ranks well (ROC AUC 0.90), so the fix is in the call list:
+`score_customers.py --calls N --min-share 0.05`.
+
 ## Model against a simple rule
 
 The rule: contact customers who are not insured and have had vehicle damage
@@ -71,7 +91,8 @@ its ROC AUC is 0.67.
 | Gender, Vintage, Driving License unused | Removing them changed ROC AUC by 0.0002. The app still collects them because models saved earlier need all eleven columns. |
 | Engineered features not added | Interactions, frequency counts, group aggregates, bins and target encoding did not improve cross-validation. |
 | No synthetic training data | Real plus synthetic rows scored no better than real rows (average precision 0.368 against 0.371). |
-| Promotion fails closed | A new model is compared on the same rows and needs an F1 gain above 0.02; an error never counts as "no current model". |
+| Promotion fails closed | Both models score the same rows. The new one needs a better average precision even at the low end of the 95% range (paired bootstrap); an error never counts as "no current model". |
+| Fixed test set | A customer's own values decide train or test, so the current model is never scored on rows it trained on, also after the data grows. |
 
 ## Results by group
 

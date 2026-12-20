@@ -20,8 +20,8 @@ RECORD = {"Gender": "Male", "Age": 40, "Driving_License": 1, "Region_Code": 28, 
 
 
 def model_finding(positives):
-    """Fake model that finds `positives` of the 100 responders, no false alarms."""
-    return SimpleNamespace(predict=lambda x: np.array([1] * positives + [0] * (200 - positives)))
+    """Fake model that ranks `positives` of the 100 responders first and cannot tell the rest apart."""
+    return SimpleNamespace(predict_proba=lambda x: np.array([1.0] * positives + [0.0] * (200 - positives)))
 
 
 class PromotionTest(unittest.TestCase):
@@ -41,14 +41,14 @@ class PromotionTest(unittest.TestCase):
     def test_first_deployment_is_accepted(self):
         self.assertTrue(self.evaluate(model_finding(50), None).is_model_accepted)
 
-    def test_improvement_above_margin_is_accepted(self):
+    def test_clear_improvement_is_accepted(self):
         self.assertTrue(self.evaluate(model_finding(50), model_finding(40)).is_model_accepted)
 
-    def test_improvement_below_margin_is_rejected(self):
+    def test_gain_that_may_be_luck_is_rejected(self):
         self.assertFalse(self.evaluate(model_finding(50), model_finding(49)).is_model_accepted)
 
     def test_broken_incumbent_stops_promotion(self):
-        broken = SimpleNamespace(predict=MagicMock(side_effect=RuntimeError("cannot predict")))
+        broken = SimpleNamespace(predict_proba=MagicMock(side_effect=RuntimeError("cannot predict")))
         with self.assertRaisesRegex(Exception, "cannot predict"):
             self.evaluate(model_finding(50), broken)
 

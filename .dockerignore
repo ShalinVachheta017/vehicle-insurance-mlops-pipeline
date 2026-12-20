@@ -13,10 +13,10 @@ artifact/
 build/
 dist/
 *.egg-info/
-__pycache__/
-*.py[cod]
-.mypy_cache/
-.pytest_cache/
+**/__pycache__/
+**/*.py[cod]
+**/.mypy_cache/
+**/.pytest_cache/
 logs/
 
 # Source and documentation not needed by the image
@@ -36,3 +36,15 @@ README.md
 LICENSE
 PROJECT_STRUCTURE.md
 *.md
+
+# Personal study files
+project-explainer.html
+project-study-guide.pdf
+crashcourse.txt
+project_flow.txt
+workflow.txt
+.qodo/
+**/.ruff_cache/
+Dockerfile
+.dockerignore
+requirements-dev.txt

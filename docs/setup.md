@@ -30,6 +30,24 @@ docker build -t vehicle-insurance-mlops .
 docker run --env-file .env -p 5000:5000 vehicle-insurance-mlops
 ```
 
+## Login
+
+Set `APP_PASSWORD` (and `APP_USER`, default `agent`) to ask for a password on the form and
+on `/predict`. Without it the app is open, which is fine only on your own computer. Use HTTPS
+outside it.
+
+## Monitoring a new batch
+
+`python scripts/monitor.py train.csv new_batch.csv model.pkl` checks data drift, prediction
+drift and confidence without answers, and real results when the batch has a `Response` column.
+Add the previous batch as a fourth file to see how many customers changed between yes and no.
+
+## First training after the fixed test set
+
+Models saved before this change may have trained on rows that are now in the test set, so
+they look better than they are and can block a good new model. Compare the first new model by
+hand.
+
 ## Deployment to AWS
 
 1. Create an ECR repository, an S3 bucket named `vehicle-insurance-model-registry` and an IAM

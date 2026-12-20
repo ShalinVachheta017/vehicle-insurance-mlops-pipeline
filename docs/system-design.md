@@ -105,8 +105,8 @@ runs the drift report and writes the result to S3.
 
 - **Retrain** monthly, or when drift or a lift drop is confirmed. An alert starts a review,
   never an automatic release.
-- **Gate:** minimum F1, then a gain of more than 0.02 over the current model on the same
-  rows. Any comparison error stops the run. *Built.*
+- **Gate:** minimum F1, then a better average precision than the current model on the same
+  fixed test rows, also at the low end of the 95% range. Any comparison error stops the run. *Built.*
 - **Deploy:** tests, image tagged with the commit, `/ready` check, previous image restored
   if it fails. *Built; rollback checked only against a fake Docker.*
 - **Shadow, then canary:** score with both models silently, then send a small share of
