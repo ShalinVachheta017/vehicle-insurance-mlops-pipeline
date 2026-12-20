@@ -252,7 +252,7 @@ copy.
 
 *Click the video to watch it with sound.*
 
-[![Video: the full project in 2 minutes](docs/video/technical-2min.gif)](https://cdn.jsdelivr.net/gh/ShalinVachheta017/vehicle-insurance-mlops-pipeline@e06277b16d5df4ce203ae561c3cbd09b2e389ac6/docs/video/technical-2min.mp4)
+[![Video: the full project in 2 minutes](docs/video/technical-2min.gif)](https://cdn.jsdelivr.net/gh/ShalinVachheta017/vehicle-insurance-mlops-pipeline@d0a5bc19b4a48fb1ce7afd0c7da05016196f878c/docs/video/technical-2min.mp4)
 
 ## License
 
